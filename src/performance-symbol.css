@@ -1,0 +1,29 @@
+.perf-bench-sheet .perf-symbol-plate{margin:16px 0 14px;min-width:0;border:1px solid #355260;background:#0b1922}
+.perf-symbol-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;padding:9px 12px;border-bottom:1px solid #2a4350}
+.perf-symbol-toolbar strong{font-size:13px;color:#d5e8ef}
+.perf-symbol-toolbar span{color:#84a8b8;font:11px monospace;letter-spacing:.08em}
+.perf-symbol-toolbar button{display:inline-flex;gap:5px;align-items:center;margin-left:auto}
+.perf-symbol-canvas{max-width:100%;overflow:auto;overscroll-behavior-inline:contain;background-color:#0b1922;background-image:radial-gradient(#29414d 1px,transparent 1px);background-size:16px 16px}
+.perf-symbol-canvas:focus-visible{outline:2px solid #67d8cd;outline-offset:-2px}
+.perf-symbol-svg{display:block;width:100%;height:auto}
+.perf-symbol-canvas.is-zoom .perf-symbol-svg{width:max(100%,1120px)}
+.perf-symbol-plate figcaption{margin:0;padding:8px 12px;border-top:1px solid #2a4350;color:#a9c3d0;font-size:12px}
+.perf-symbol-svg text{font:14px 'Cascadia Mono',Consolas,'Microsoft YaHei',monospace;fill:#b6ced9}
+.perf-symbol-svg .psym-section{font-size:15px;font-weight:650;fill:#79afbb;letter-spacing:.045em}
+.perf-symbol-svg .psym-wire,.perf-symbol-svg .sch-symbol{fill:none;stroke:#82bdc9;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.perf-symbol-svg .sch-symbol{stroke-width:2.6}
+.perf-symbol-svg .psym-module,.perf-symbol-svg .psym-ota{stroke:#73cbca;stroke-width:2;fill:#122d36}
+.perf-symbol-svg .psym-ota-title{font-weight:650;fill:#d5f6f0;font-size:17px}
+.perf-symbol-svg .psym-ota-sub{font-size:12px;fill:#8dc5c8}
+.perf-symbol-svg .psym-sign{font-size:17px;fill:#8bded3;font-weight:700}
+.perf-symbol-svg .psym-ref{fill:#d8e8ed;font-size:14px;font-weight:650}
+.perf-symbol-svg .psym-net{fill:#87d7cf;font-size:13px}
+.perf-symbol-svg .psym-value{fill:#a9c3d0;font-size:12px}
+.perf-symbol-svg .psym-measure{fill:#c6dcff;font-weight:700}
+.perf-symbol-svg .psym-node{fill:#82bdc9}
+.perf-symbol-svg .psym-probe{stroke:#9fbfff;stroke-width:1.8;fill:#0b1922}
+.perf-symbol-svg .psym-divider{stroke:#355260;stroke-dasharray:5 6}
+.perf-symbol-svg .psym-active:not(text),.perf-symbol-svg .psym-active .sch-symbol{stroke:#ffc487}
+.perf-symbol-svg text.psym-active,.perf-symbol-svg .psym-active .psym-ref,.perf-symbol-svg .psym-active .psym-value{fill:#ffc487;stroke:none}
+.perf-symbol-svg .psym-part.psym-active{stroke:none}
+@media(max-width:560px){.perf-symbol-toolbar{padding:7px}.perf-symbol-toolbar span{display:none}.perf-symbol-plate figcaption{padding:7px}}

@@ -1,0 +1,69 @@
+.sram-state-controls { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; margin:14px 0; }
+.sram-section-nav { display:flex; flex-wrap:wrap; gap:6px; padding:10px 0; border-bottom:1px solid var(--line); }
+.sram-section-nav button { font-size:11px; color:var(--accent); }
+.sram-lab [id] { scroll-margin-top:16px; }
+.sram-state-controls [role=group] { display:flex; align-items:center; gap:5px; }
+.sram-state-controls span { font-size:11px; color:var(--muted); margin-right:3px; }
+.sram-state-controls button { min-width:34px; padding:7px 10px; font-size:12px; }
+.sram-state-controls button.active, .sram-array .sram-selected-bit { color:var(--accent); background:var(--accent-soft); border-color:var(--accent); }
+.sram-canvas .sram-schematic { min-width:760px; }
+.sram-schematic .mos-lines .sram-wl-active { stroke:var(--orange); }
+.sram-lab .mos-toolbar { margin-top:5px; }
+.sram-butterfly { max-width:580px; margin-inline:auto; }
+.sram-primer h3 { margin-top:18px; }
+.sram-primer ol { color:var(--muted); font-size:12px; line-height:1.9; padding-left:20px; }
+.sram-array { padding:18px; }
+.sram-array table { table-layout:fixed; }
+.sram-array th { font-size:10px; }
+.sram-array td { padding:8px 5px; text-align:center; }
+.sram-array td:first-child { text-align:left; }
+.sram-array td button { font:12px Consolas,"Microsoft YaHei",monospace; padding:8px 6px; }
+.sram-array td:not(:first-child) button { min-width:34px; }
+.sram-array-actions { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin:16px 0; }
+.sram-array-actions label { display:flex; flex-direction:column; gap:5px; color:var(--muted); font-size:12px; }
+.sram-array-actions select { min-height:36px; padding:6px 10px; font-size:12px; color:var(--accent); background:var(--soft); border:1px solid var(--line); }
+.sram-readout { display:block; background:var(--soft); border-left:2px solid var(--accent); padding:12px; font-size:12px; }
+.sram-array .success-line { margin-top:10px; font-size:12px; }
+.sram-array .notice { margin:15px 0 22px; }
+.sram-array .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:16px; }
+.sram-array .metrics > div:nth-child(2) { border-right:0; }
+.sram-array .metrics strong { font-size:19px; }
+.sram-spice .plot-note { margin-block:12px; }
+@media(min-width:681px) { .sram-canvas .sram-schematic { min-width:0; } }
+.sram-guide, .sram-peripherals { padding:18px; }
+.sram-guide p, .sram-peripherals p, .sram-wave-guide p { font-size:12px; line-height:1.9; }
+.sram-guide ol, .sram-wave-guide ol { font-size:12px; color:var(--muted); line-height:2; padding-left:22px; }
+.sram-guide li { padding-bottom:8px; }
+.sram-guide h3, .sram-wave-guide h3 { font-size:14px; margin:18px 0 12px; }
+.sram-case-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0; }
+.sram-case-grid button { text-align:left; display:flex; flex-direction:column; gap:6px; padding:12px; min-width:0; }
+.sram-case-grid strong { color:var(--accent); font-size:12px; }
+.sram-case-grid span { color:var(--muted); font-size:11px; line-height:1.8; }
+.sram-wave-guide { border-top:1px solid var(--line); margin-top:16px; padding-top:4px; }
+.sram-wave-guide label, .sram-aux-cursor { display:flex; flex-direction:column; gap:8px; color:var(--muted); font-size:12px; margin:15px 0; }
+.sram-wave-guide input, .sram-aux-cursor input { width:100%; accent-color:var(--accent); }
+.sram-wave-guide output, .sram-peripherals output { display:block; font:11px/1.9 Consolas,"Microsoft YaHei",monospace; padding:10px; color:var(--accent); background:var(--soft); margin:12px 0; }
+.sram-aux-controls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0; }
+.sram-aux-controls label { display:flex; flex-direction:column; gap:7px; color:var(--muted); font-size:11px; min-width:0; }
+.sram-aux-controls input, .sram-aux-controls select { min-width:0; width:100%; padding:8px; font:12px Consolas,"Microsoft YaHei",monospace; color:var(--text); background:var(--soft); border:1px solid var(--line); border-radius:3px; }
+.sram-peripheral-canvas .mos-schematic { min-width:700px; }
+.sram-aux-result table { width:100%; table-layout:fixed; }
+.sram-aux-result th, .sram-aux-result td { white-space:normal; overflow-wrap:anywhere; }
+.sram-aux-result th:first-child { width:52%; }
+@media(min-width:681px) { .sram-peripheral-canvas .mos-schematic { min-width:0; } }
+@media(max-width:940px) { .sram-primer { grid-row:4; } .sram-guide { grid-row:5; } .sram-array { grid-row:6; } .sram-lab > .deep-lab { grid-row:7; } .sram-spice { grid-row:8; } .sram-peripherals { grid-row:9; } }
+@media(max-width:680px) {
+  .sram-state-controls { gap:9px 12px; }
+  .sram-state-controls button { font-size:11px; padding:7px 8px; min-width:30px; }
+  .sram-array { padding:15px 12px; }
+  .sram-array .table-scroll { overflow-x:auto; }
+  .sram-array table { min-width:390px; }
+  .sram-array .metrics strong { font-size:17px; }
+  .sram-array-actions { align-items:stretch; }
+  .sram-readout { font-size:11px; }
+  .sram-lab .chart-footer { flex-wrap:wrap; gap:6px; }
+  .sram-lab .metrics strong { font-size:17px; }
+  .sram-guide, .sram-peripherals { padding:15px 12px; }
+  .sram-case-grid { grid-template-columns:1fr; }
+  .sram-aux-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

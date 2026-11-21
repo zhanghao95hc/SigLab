@@ -1,0 +1,9 @@
+# Signal Lab Windows icon
+
+`signal-lab-icon.png` is the original transparent artwork made with the built-in image generation tool. `signal-lab.ico` contains 32-bit alpha frames at 16, 20, 24, 32, 40, 48, 64, 96, 128 and 256 pixels. `signal-lab-icon-preview.png` is the 256 px preview.
+
+Rebuild the ICO on Windows with `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-app-icon.ps1`. Packaging embeds the ICO as the Windows application icon and as a managed resource used by the notification-area icon.
+
+Generation prompt:
+
+Create ONE polished premium Windows desktop application icon for Signal Lab, an integrated-circuit and analog/mixed-signal electronics teaching simulator. Asset type: square 1024x1024 transparent PNG, genuine alpha outside the silhouette. Design a large front-facing microchip with a dark midnight-navy rounded-square silicon package, subtle beveled machined edges, a clean luminous cyan oscilloscope waveform engraved across the center (one smooth sine-like signal transitioning into one precise digital step), and four broad brushed platinum/gold connector pins on EACH of the four sides. Strong iconic silhouette, nearly fills canvas with consistent 8 percent breathing room, perfectly centered, orthographic front view, no perspective tilt. Color palette dark navy / electric cyan / icy blue with a restrained warm gold accent. Restrained premium 3D materials, crisp geometry and clean edge highlights, subtle cyan light along the package rim. Readable at 32 pixels: thick bright waveform, uncluttered interior, large simple surfaces. Transparent surrounding background, no square backdrop behind the object, no cast shadow beyond icon footprint, no tiny circuit traces, no letters, no numbers, no words, no watermark. Looks like a sophisticated IC design instrument icon, not a videogame badge. Generate a finished single icon, not a sheet, not a mockup, not multiple variants.

@@ -1,0 +1,83 @@
+.theory-article .principle-walkthrough { margin: 38px 0 32px; padding: 26px 0; border-top: 2px solid var(--trace-primary); border-bottom: 1px solid var(--line); }
+.principle-walkthrough header h2 { margin: 8px 0 10px; }
+.principle-walkthrough .theory-step { display: flex; align-items: center; gap: 8px; }
+.principle-walkthrough p { overflow-wrap: anywhere; }
+.principle-topic-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
+.principle-topic-list button { text-align: left; line-height: 1.6; }
+.principle-topic-list button[aria-pressed=true] { border-color: var(--trace-primary); color: var(--trace-primary); background: color-mix(in srgb, var(--trace-primary) 9%, transparent); }
+.theory-article .principle-guide-title { display: block; margin: 22px 0 12px; font-size: 19px; }
+.principle-conditions { padding: 12px 16px; border-left: 3px solid var(--trace-primary); background: color-mix(in srgb, var(--trace-primary) 5%, transparent); }
+.principle-conditions strong, .principle-scope strong, .principle-pitfall strong { display: block; margin-bottom: 5px; color: var(--text); }
+.principle-conditions small { display: block; margin-top: 6px; color: var(--muted); }
+.principle-step-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin-top: 22px; }
+.principle-step-list button { display: flex; align-items: flex-start; justify-content: flex-start; gap: 10px; padding: 11px 12px; line-height: 1.65; text-align: left; }
+.principle-step-list button span { font-family: "Cascadia Code", "Consolas", monospace; color: var(--muted); }
+.principle-step-list button[aria-pressed=true] { border-color: var(--trace-blue); color: var(--text); background: color-mix(in srgb, var(--trace-blue) 9%, transparent); }
+.principle-step-list button[aria-pressed=true] span { color: var(--trace-blue); }
+.principle-step-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 18px 0 10px; }
+.principle-step-toolbar p { font-size: 12px; color: var(--muted); margin: 0; }
+.principle-step-toolbar > div { display: flex; gap: 6px; flex-shrink: 0; }
+.principle-step-toolbar button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; }
+.principle-step-detail { padding: 12px 18px; border: 1px solid color-mix(in srgb,var(--trace-blue) 35%,var(--line)); background: color-mix(in srgb,var(--trace-blue) 4%,transparent); }
+.principle-step-detail p { display: grid; grid-template-columns: 82px minmax(0,1fr); gap: 12px; margin: 10px 0; line-height: 1.85; }
+.principle-step-detail strong { font-weight: 600; color: var(--trace-blue); }
+.principle-circuit, .principle-plot { margin: 24px 0; min-width: 0; }
+.principle-circuit figcaption, .principle-plot figcaption { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.principle-walkthrough h4 { font-size: 15px; margin: 0; line-height: 1.7; }
+.principle-kind { color: var(--trace-primary); font-size: 11px; border: 1px solid color-mix(in srgb,var(--trace-primary) 35%,var(--line)); padding: 2px 7px; line-height: 1.6; }
+.principle-circuit > .unit-canvas, .principle-circuit > .mos-canvas-scroll, .principle-circuit > .cmfb-canvas { margin: 0; border: 1px solid var(--line); }
+.principle-circuit .circuit { max-height: none; }
+.principle-circuit > .circuit { width: 100%; min-height: 280px; }
+.principle-circuit .unit-diagram { min-width: 600px; }
+.principle-circuit .cmfb-schematic { min-width: 720px; }
+.principle-timing { min-width: 600px; }
+.principle-circuit .unit-hot.principle-selected > rect { stroke: var(--trace-blue); stroke-width: 2; fill: color-mix(in srgb,var(--trace-blue) 8%,transparent); }
+.principle-circuit .principle-node-values text { fill: var(--trace-blue); font-size: 12px; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; stroke-linejoin: round; }
+.principle-device-note { border-left: 2px solid var(--trace-blue); padding-left: 14px; font-size: 13px; }
+.principle-device-note strong { color: var(--trace-blue); }
+.principle-device-note p { margin: 5px 0 8px; }
+.principle-node-legend { margin: 20px 0; }
+.principle-node-legend > div { display: grid; grid-template-columns: 160px minmax(0,1fr); gap: 18px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.principle-node-legend dt { color: var(--trace-primary); font: 13px/1.8 "Cascadia Code", "Consolas", monospace; }
+.principle-node-legend dd { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.8; }
+.principle-scope { padding: 12px 0; font-size: 13px; color: var(--muted); }
+.principle-figures { min-width: 0; }
+.principle-plot { border-top: 1px solid var(--line); padding-top: 20px; }
+.principle-plot .plot-wrap { border: 0; margin: 0; }
+.principle-readout { display: flex; flex-wrap: wrap; gap: 7px 18px; padding: 10px 12px; background: color-mix(in srgb,var(--trace-blue) 6%,transparent); font-size: 12px; line-height: 1.7; }
+.principle-readout strong { display: inline-flex; align-items: center; gap: 6px; color: var(--trace-blue); }
+.principle-readout small { color: var(--muted); }
+.principle-marker text { fill: var(--trace-blue); font-size: 10px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.principle-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 22px; margin: 26px 0; padding: 16px 0; border-block: 1px solid var(--line); }
+.principle-facts dt { color: var(--muted); font-size: 12px; }
+.principle-facts dd { font: 14px/1.8 "Cascadia Code", "Consolas", monospace; margin: 4px 0 0; color: var(--trace-primary); }
+.principle-pitfall { padding: 12px 14px; border-left: 3px solid var(--trace-secondary); background: color-mix(in srgb,var(--trace-secondary) 5%,transparent); font-size: 13px; }
+.principle-check, .principle-data { margin: 18px 0; border: 1px solid var(--line); padding: 13px 15px; }
+.principle-check summary, .principle-data summary { cursor: pointer; color: var(--text); line-height: 1.85; }
+.principle-check p { margin-bottom: 0; }
+.principle-sources { font-size: 12px; color: var(--muted); padding-top: 10px; }
+.principle-sources a { display: inline-block; margin: 4px 14px 4px 0; text-underline-offset: 4px; }
+.principle-sources > span { display: block; margin-top: 6px; }
+@media (max-width: 640px) {
+  .theory-article .principle-walkthrough { padding-block: 20px; }
+  .principle-step-list { grid-template-columns: 1fr; }
+  .principle-step-detail { padding: 10px 13px; }
+  .principle-step-detail p { grid-template-columns: 1fr; gap: 2px; margin: 14px 0; }
+  .principle-step-toolbar { flex-wrap: wrap; }
+  .principle-node-legend > div { grid-template-columns: 1fr; gap: 3px; }
+  .principle-facts { grid-template-columns: 1fr; }
+  .principle-topic-list button { width: 100%; }
+  .principle-plot .legend { gap: 8px 14px; }
+}
+.guide-step-index,.guide-support{border:1px solid var(--line);padding:10px 14px;margin:14px 0}
+.guide-step-index summary,.guide-support summary{cursor:pointer;color:var(--trace-blue)}
+.guide-observation{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start;margin-top:18px}
+.guide-observation .principle-circuit,.guide-observation .principle-plot{margin:0;padding-top:12px;min-width:0}
+.guide-observation .principle-circuit,.guide-observation .guide-key-waveform{scroll-margin-top:65px}
+.guide-observation .principle-circuit svg:not(.lucide){display:block;width:100%;min-width:0;max-width:100%;height:auto}
+.guide-key-waveform{min-width:0}.guide-key-waveform>label{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}
+.guide-key-waveform select{max-width:100%;background:var(--surface);color:var(--text);border:1px solid var(--line);padding:8px}
+.guide-mobile-switch{display:none}.theory-index{display:flex;flex-wrap:wrap;gap:6px;padding:12px 0;border-block:1px solid var(--line);margin:14px 0}
+.theory-model-topic{border-bottom:1px solid var(--line);padding:13px 0}.theory-model-topic summary{cursor:pointer;font-weight:600;color:var(--trace-primary)}
+.theory-model-topic>section{padding-top:12px}.theory-model-topic>section>h3{display:none}
+@media(max-width:950px){.guide-mobile-switch{display:flex;gap:8px;margin-top:14px}.guide-mobile-switch button{flex:1;min-height:40px}.guide-mobile-switch [aria-pressed=true]{border-color:var(--trace-primary)}}

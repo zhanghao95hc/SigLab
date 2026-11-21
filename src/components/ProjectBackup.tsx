@@ -1,0 +1,15 @@
+import { useEffect,useRef,useState } from 'react';
+import { exportProjectBackup,importProjectBackup,validateProjectBackup } from '../projectBackup';
+import { readResultArchive,flushArchive } from '../resultArchive';
+import type { ProjectBackup as Backup } from '../projectBackup';
+import type { SimulationArchive } from '../resultArchive';
+import { download } from '../storage';
+export function ProjectBackup(){
+ const file=useRef<HTMLInputElement>(null),[withResults,setWithResults]=useState(false),[pending,setPending]=useState<Backup|null>(null),[message,setMessage]=useState(''),[runs,setRuns]=useState<SimulationArchive[]>([]),[busy,setBusy]=useState(false);
+ useEffect(()=>{flushArchive().then(readResultArchive).then(setRuns).catch(()=>setMessage('仿真存档暂不可用，仍可导出参数、笔记与进度。'));},[]);
+ return <section className="project-backup"><h3>整个学习项目</h3><p>统一备份十五章参数、专题配置、笔记、探索进度和阅读步骤。可选附带最多 20 项课程仿真存档，并包含工作台扫描报告、蒙特卡洛批次和最近一批 SRAM 变异结果。</p>
+ <label><input type="checkbox" checked={withResults} onChange={e=>setWithResults(e.target.checked)}/>附带仿真结果、完整日志与蒙特卡洛批次</label><div className="button-row"><button disabled={busy} onClick={async()=>{setBusy(true);try{const data=await exportProjectBackup(localStorage,withResults);const json=JSON.stringify(data,null,2);if(new Blob([json]).size>64*1024*1024)throw Error('完整项目超过 64 MiB，请先分别导出蒙特卡洛报告，或取消附带仿真结果');download('signal-lab-project.json',json,'application/json');setMessage(`已导出项目：${Object.keys(data.settings).length} 项设置、${data.results.length} 次仿真、${data.monteCarlo?.length??0} 个蒙特卡洛批次、${data.sweepReports?.length??0} 个扫描批次。`);}catch(e){setMessage('导出失败：'+(e as Error).message);}finally{setBusy(false);}}}>导出整个学习项目</button><button disabled={busy} onClick={()=>file.current?.click()}>导入学习项目</button></div>
+ <input ref={file} type="file" accept=".json,application/json" hidden aria-label="学习项目备份文件" onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;try{if(f.size>64*1024*1024)throw Error('项目不得超过 64 MiB');setPending(validateProjectBackup(JSON.parse(await f.text())));setMessage('已校验，尚未替换当前项目。');}catch(e){setPending(null);setMessage('导入失败：'+(e as Error).message);}}}/>
+ {pending&&<div className="notice"><p>待恢复：{new Date(pending.at).toLocaleString('zh-CN')} · {Object.keys(pending.settings).length} 项设置 · {pending.results.length} 次仿真 · {pending.monteCarlo?.length??0} 个蒙特卡洛批次 · {pending.sweepReports?.length??0} 个扫描批次。恢复会替换当前项目设置并重新加载课程。</p><button disabled={busy} onClick={async()=>{setBusy(true);try{await importProjectBackup(pending,localStorage);window.location.reload();}catch(e){setMessage('恢复未完成，已尝试恢复原设置：'+(e as Error).message);setBusy(false);}}}>恢复此学习项目</button><button onClick={()=>setPending(null)}>取消恢复</button></div>}
+ <p role="status">{message}</p><details><summary>历史仿真原始存档 · {runs.length} 次</summary><p>历史结果与当前参数分别保留；下载可查看网表、激励、波形和日志，重跑后再用于当前设计判断。</p>{runs.map(r=><div className="archive-run" key={r.id}><span>{r.endpoint.replace('/api/','')} · {new Date(r.at).toLocaleString('zh-CN')}</span><button onClick={()=>download('spice-run-'+r.id+'.json',JSON.stringify(r,null,2),'application/json')}>下载完整运行</button></div>)}</details></section>;
+}

@@ -1,0 +1,32 @@
+# Dependencies, downloaded toolchains and installers
+node_modules/
+/deps/
+/tools/ngspice/
+/tools/*.7z
+/*.deb
+
+# Built web app and desktop packages
+/dist/
+/release/
+*.tsbuildinfo
+
+# Local SPICE runs, batch databases and browser test output
+/.runtime/
+.playwright-cli/
+/playwright-report/
+/test-results/
+/coverage/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.log
+
+# Local configuration and editor files
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

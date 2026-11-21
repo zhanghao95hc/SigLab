@@ -1,0 +1,210 @@
+/* Shared workstation palette. Chart legends and SVG traces use these same tokens. */
+:root {
+  color-scheme: dark;
+  --workbench: #10171d;
+  --surface: #172129;
+  --surface-raised: #1b2932;
+  --canvas: #111c24;
+  --canvas-grid: #29414b70;
+  --text: #dae5eb;
+  --muted: #9aaeb9;
+  --accent: #65d7d0;
+  --accent-ink: #092326;
+  --accent-soft: #17383e;
+  --orange: #f2b568;
+  --line: #33454f;
+  --line-soft: #273943;
+  --soft: #121e26;
+  --wire: #c8e0e4;
+  --success: #8addb6;
+  --danger: #ff9590;
+  --danger-bg: #352327;
+  --shadow: #00000055;
+  --backdrop: #030a10bc;
+  --trace-primary: var(--accent);
+  --trace-secondary: var(--orange);
+  --trace-reference: #a5b6c0;
+  --trace-blue: #83b9ff;
+  --trace-violet: #b8a4ee;
+  --radius: 3px;
+  color: var(--text);
+  background: var(--workbench);
+  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+body { background: var(--workbench); }
+::selection { background: #25636a; color: #fff; }
+button, input, select, textarea { border-radius: var(--radius); }
+button { background: var(--surface-raised); color: var(--text); border-color: var(--line); }
+button:hover { background: #23363f; border-color: #5a7985; }
+button:disabled { opacity: .55; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.primary:hover { background: #8ae4de; color: var(--accent-ink); }
+button.subtle { background: var(--soft); color: var(--muted); }
+button.text-button, .icon-button { background: transparent; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+input, select, textarea { accent-color: var(--accent); }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+pre, code, .mono, .number-control, .number-control input, .metrics strong, .nav-number, .range-limits {
+  font-family: "Cascadia Code", Consolas, "Microsoft YaHei", monospace;
+}
+
+.sidebar { background: var(--soft); padding: 22px 12px 14px; border-color: var(--line); }
+.brand { gap: 12px; padding: 0 10px 20px; border-bottom: 1px solid var(--line); }
+.brand strong { color: var(--text); font-size: 23px; letter-spacing: .3px; }
+.brand small { color: var(--muted); letter-spacing: 1.5px; font-size: 11px; }
+.brand svg { color: var(--accent); flex-shrink: 0; }
+.sidebar nav { margin-top: 14px; }
+.sidebar nav > .nav-item { min-height: 42px; margin-bottom: 2px; padding: 10px 11px; gap: 12px; color: #b7c8d2; border-radius: 2px; }
+.sidebar nav > .nav-item:hover { color: var(--text); background: var(--surface-raised); }
+.sidebar nav > .nav-item.active { color: var(--accent); background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+.nav-item .nav-number { font-size: 11px; color: var(--muted); flex: 0 0 23px; }
+.nav-item.active .nav-number { color: var(--accent); }
+.sidebar-bottom .nav-item { color: var(--muted); padding: 11px; font-size: 13px; }
+.learning-progress { border: 0; margin: 0; padding: 8px 10px; color: var(--muted); }
+.course-progress { appearance: none; display: block; width: calc(100% - 20px); height: 4px; margin: 0 10px 16px; border: 0; background: var(--line); }
+.course-progress::-webkit-progress-bar { background: var(--line); }
+.course-progress::-webkit-progress-value { background: var(--accent); }
+.course-progress::-moz-progress-bar { background: var(--accent); }
+.topbar { height: 55px; background: var(--soft); }
+.breadcrumb { color: var(--muted); }
+.breadcrumb span:last-child { color: var(--text); }
+.topbar > button { background: transparent; }
+main { padding-top: 20px; }
+.lesson-heading h1 { color: #eff5f8; font-size: 28px; letter-spacing: .3px; font-weight: 600; }
+.lesson-heading p { color: #a8bcc8; font-size: 13px; }
+.signal-chain { margin: 17px 0 9px; }
+.chain-stage span { position: relative; padding: 8px; border-radius: 2px; border-color: var(--line); background: var(--surface); color: #afc2ce; }
+.chain-stage span.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.chain-stage svg { color: #668590; }
+.lesson-tabs { margin-bottom: 12px; gap: 18px; }
+.lesson-tabs button { font-size: 13px; padding-block: 10px; }
+.lesson-tabs button.active { color: var(--accent); border-color: var(--accent); }
+.panel { background: var(--surface); border-color: var(--line); border-radius: var(--radius); }
+.panel-title h2 { color: var(--text); font-weight: 600; }
+.circuit-panel { padding-top: 13px; }
+.region { color: #abc5cc; }
+.region::before { background: var(--accent); width: 6px; height: 6px; }
+.region.warning { color: var(--orange); }
+.region.warning::before { background: var(--orange); }
+
+/* Schematic editors: the grid remains behind code-native devices and connections. */
+.unit-canvas, .mos-canvas-scroll, .cmfb-canvas { background-color: var(--canvas); border-color: var(--line-soft); border-radius: 2px; }
+.circuit, .mos-schematic, .cmfb-schematic {
+  color: var(--wire);
+  background-color: var(--canvas);
+  background-image: linear-gradient(to right,var(--canvas-grid) 1px,transparent 1px), linear-gradient(to bottom,var(--canvas-grid) 1px,transparent 1px);
+  background-size: 18px 18px;
+}
+.circuit text, .mos-schematic text, .cmfb-schematic text { fill: var(--text); }
+.circuit .svg-muted, .unit-diagram .unit-small, .mos-schematic .mos-small, .mos-schematic .mos-type { fill: #a0b6c1; }
+.wire, .mos-schematic .mos-lines { stroke: var(--wire); }
+.mos-schematic .supply { stroke: #7e9ba7; }
+.unit-diagram .junction, .mos-junction { fill: var(--accent); }
+.mos-compensation, .mos-current, .unit-diagram .phase-on { stroke: var(--orange); }
+.mos-schematic .accent, .mos-schematic .mos-cap-label { fill: var(--orange); }
+.mos-device.buffer-device .mos-lines { stroke: var(--orange); }
+.circuit-hotspot:has(text) rect, .unit-hot.unit-box > rect { fill: var(--surface-raised); stroke: #54717c; }
+.circuit-hotspot:hover rect, .circuit-hotspot:focus rect, .circuit-hotspot.selected rect,
+.unit-hot:hover > rect, .unit-hot:focus-visible > rect,
+.mos-device:hover .mos-hit, .mos-device:focus-visible .mos-hit, .mos-device.selected .mos-hit {
+  fill: #65d7d01a; stroke: var(--accent);
+}
+.mos-schematic .mos-name, .mos-schematic .mos-net-label, .mos-schematic .mos-supply { fill: var(--text); }
+.mos-schematic .mos-bias, .mos-schematic .mos-pin { fill: var(--accent); }
+.mos-schematic .mos-stage { fill: var(--muted); }
+.unit-diagram .unit-bit.active { fill: var(--accent); }
+.diagram-view-switch { margin: 10px 0; }
+.diagram-view-switch button, .compensation-switch button { background: var(--soft); }
+.diagram-view-switch button.active, .compensation-switch button.active,
+.pipeline-controls button[aria-pressed="true"], .step-window button[aria-pressed="true"], .dac-bits button.active {
+  background: var(--accent-soft); color: var(--accent); border-color: var(--accent);
+}
+.metrics { padding-block: 12px 14px; }
+.metrics span { color: var(--muted); }
+.metrics strong { color: #e7f2f5; letter-spacing: -.5px; }
+.node-inspector, .mos-explanation, .mos-model-map { background: var(--soft); color: #b4c9d2; border-radius: 2px; }
+
+/* Measurement displays use exactly the same colors as their legends. */
+.plot-tabs { border-color: var(--line); }
+.plot-tabs button.active { color: var(--accent); }
+.legend { color: #afc3cf; font-size: 11px; padding-block: 5px; }
+.legend i { border-top-width: 2px; }
+.plot-wrap { background: var(--canvas); margin: 5px 0 10px; border: 1px solid var(--line-soft); border-radius: 2px; }
+.plot-wrap text { fill: #a8bdc9; }
+.grid-line { stroke: var(--line-soft); }
+.plot-tooltip { background: var(--surface-raised); color: var(--text); border-color: #5b7d89; border-radius: 2px; font-size: 11px; }
+.spectrum-replicas { background: var(--canvas); border: 1px solid var(--line-soft); border-radius: 2px; }
+.spectrum-replicas text { fill: #acc4ce; }
+.chart-footer, .plot-note, .unit-summary, .control-help { color: #a2b6c1; }
+
+/* Parameter inspector: numeric fields, deliberate spacing, native keyboard input. */
+.parameter-panel { background: var(--surface); }
+.parameter-panel h2 { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 15px; }
+.control { margin-bottom: 16px; }
+.control-label { color: #c1d1d9; gap: 6px; }
+.control-label label > span { color: var(--muted); }
+.number-control { background: var(--soft); border: 1px solid var(--line); border-radius: 2px; padding: 4px 6px; color: #c8e0e7; }
+.number-control input { color: #eef7fb; font-size: 12px; width: 53px; }
+.number-control:focus-within { border-color: var(--accent); }
+.control input[type="range"] { height: 4px; border-radius: 0; background: linear-gradient(to right,var(--accent) var(--range-progress),#3b5562 var(--range-progress)); }
+.control input[type="range"]::-webkit-slider-thumb { background: var(--accent); width: 13px; height: 13px; border: 2px solid #b0eee9; box-shadow: none; }
+.control input[type="range"]::-moz-range-thumb { background: var(--accent); width: 10px; height: 10px; border: 2px solid #b0eee9; box-shadow: none; }
+.range-limits { color: #91a9b5; }
+.prediction { background: #242820; border: 1px solid #4d5140; border-radius: 2px; }
+.prediction h3 { color: var(--orange); }
+.prediction p, .prediction .prediction-result { color: #bfcec8; }
+.answer-options button { background: var(--surface); color: var(--text); border-color: #536258; }
+.answer-options button.chosen { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+/* Reading, diagnostics and dialogs share the workstation surfaces. */
+.notice, .measurement-verdict, .compensation-comparison .comparison-verdict { background: var(--soft); color: #b6cbd5; border-left-color: var(--accent); }
+.success-line { color: var(--success); }
+.error-message { color: var(--danger); background: var(--danger-bg); }
+.lesson-article section p, .article-intro, .experiment-guide ol, details { color: #b4c8d2; }
+.formula, .spectrum-equation, .deep-equation { background: var(--soft); color: #d0e3ec; border-radius: 2px; }
+.lesson-article section { border-top: 1px solid var(--line-soft); padding-top: 20px; }
+.lesson-article section:first-of-type { border-top: 0; }
+.lesson-article h3 > span { color: var(--accent); }
+th { background: var(--soft); color: #a8c1cd; }
+th, td { border-color: var(--line-soft); }
+tbody tr:hover { background: #20313a; }
+.current-row, .mos-terminal-table .selected-row { background: var(--accent-soft); color: var(--accent); }
+.requirements strong { color: #d0e5ec; }
+.requirements .success { color: var(--success); }
+.spice-log pre, .netlist-preview pre, .mos-reference-netlist pre { background: #0d171e; color: #b8d5c8; border: 1px solid var(--line); border-radius: 2px; }
+.engine-status { color: var(--success); }
+.dialog { color: var(--text); background: var(--surface); border-color: #54717e; border-radius: 4px; box-shadow: 0 24px 90px var(--shadow); }
+.dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(2px); }
+.toast { background: var(--surface-raised); color: var(--text); border-color: var(--accent); border-radius: 3px; }
+.model-footer { color: #9cb3bf; }
+
+@media(min-width:1191px) {
+  .workspace { grid-template-columns: minmax(0,1fr) 300px; }
+  .sidebar nav > .nav-item { font-size: 12px; min-height: 42px; }
+}
+@media(min-width:1500px) {
+  .workspace { grid-template-columns: minmax(0,1fr) 330px; }
+  .control-label, .number-control, .number-control input { font-size: 13px; }
+  .control { margin-bottom: 18px; }
+  .sidebar nav > .nav-item { min-height: 43px; font-size: 13px; }
+}
+@media(max-width:680px) {
+  main { padding-top: 15px; }
+  .lesson-heading h1 { font-size: 25px; }
+  .lesson-heading p { font-size: 12px; }
+  .brand { padding-bottom: 18px; }
+  .mobile-nav-close { top: 79px; }
+  .signal-chain { gap: 4px; }
+  .chain-stage span { font-size: 10px; padding: 8px 4px; }
+  .lesson-tabs { gap: 5px; }
+  .lesson-tabs button { font-size: 12px; padding: 9px 7px; }
+  .number-control { padding: 3px 4px; gap: 2px; font-size: 10px; }
+  .number-control input { width: 36px; font-size: 11px; }
+  .control-label { flex-wrap: wrap; row-gap: 5px; font-size: 11px; }
+  .parameter-panel { gap: 8px 13px; }
+  .legend { font-size: 10px; gap: 8px 12px; }
+  .metrics strong { font-size: 18px; }
+  .plot-wrap { margin-top: 8px; }
+}

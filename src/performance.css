@@ -1,0 +1,46 @@
+.perf-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px;border:0;padding:0;margin:18px 0;min-width:0}.perf-form label{display:flex;flex-direction:column;gap:8px;min-width:0;font-size:12px;color:#a9c3d0}.perf-form input,.perf-form select{width:100%;min-width:0}.perf-metric-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:1px;border:1px solid #2a4350;background:#2a4350;margin:18px 0}.perf-metric-cards>div{min-width:0;background:#10212b;padding:17px}.perf-metric-cards small{display:block;color:#a9c3d0;font-size:12px}.perf-metric-cards strong{display:block;color:#67d8cd;font:19px monospace;margin-top:9px;overflow-wrap:anywhere}.noise-results{border-top:1px solid #355260;padding-top:20px;margin-top:22px;min-width:0}.noise-results .plot-wrap{margin:18px 0}.noise-results table small{display:block;color:#90afbf;font-size:11px;margin-top:4px}.noise-results details{border:1px solid #2a4350;padding:15px;margin:20px 0}.noise-results summary{cursor:pointer;color:#84adff}.noise-results .button-row{flex-wrap:wrap;margin-top:16px}.performance-guide,.folded-performance{min-width:0}.performance-guide{margin-top:28px;border-top:1px solid #355260;padding-top:20px}.perf-topic-nav{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}.perf-topic-nav button[aria-pressed=true]{color:#67d8cd;border-color:#67d8cd;background:#18383e}.perf-definition{border-left:3px solid #67d8cd;background:#0e202b;padding:16px 20px;margin:16px 0;font-family:monospace;white-space:pre-wrap;overflow-wrap:anywhere}.perf-steps{padding-left:22px;line-height:1.9}.perf-steps li{padding-left:6px;margin:10px 0}.perf-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.perf-detail-grid>section{border:1px solid #2a4350;padding:18px;background:#10212b;min-width:0}.perf-detail-grid h4{margin-top:0;color:#84adff}.perf-diagram{width:100%;display:block;height:auto;background:#0c1b25;border:1px solid #2a4350}.perf-diagram text{font:13px monospace;fill:#bad2de}.perf-diagram .perf-wire{stroke:#67d8cd;stroke-width:2;fill:none}.perf-note{padding:14px 18px;background:#1d2c35;border-left:3px solid #e8b66f}.perf-wave-note{font-size:12px;color:#9fbcc9}.perf-test-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}.perf-test-tabs button[aria-selected=true]{border-color:#67d8cd;color:#67d8cd}.perf-guide-card{margin:20px 0;border:1px solid #2a4350;padding:20px}.perf-guide-card h4{color:#67d8cd}.perf-transfer-table td,.perf-transfer-table th{white-space:normal;min-width:145px}.perf-real-circuit{overflow:auto;margin:16px 0;background:#0b1922;border:1px solid #355260}.perf-real-circuit svg{width:100%;min-width:1000px;height:auto;color:#67d8cd}.perf-real-circuit path{stroke:currentColor;stroke-width:1.8;fill:none}.perf-real-circuit text{fill:#adc8d5;font:13px monospace}.perf-real-circuit .perf-real-id{fill:#e8b66f;font-size:17px}.perf-results-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.perf-results-header strong{color:#67d8cd}.perf-results-header span{font:12px monospace;color:#a9c3d0}.folded-performance .table-scroll{max-width:100%}@media(max-width:750px){.perf-detail-grid{grid-template-columns:1fr}.perf-metric-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.perf-metric-cards>div{padding:12px}.perf-metric-cards strong{font-size:16px}.perf-guide-card{padding:13px}.perf-form{grid-template-columns:1fr}.perf-real-circuit svg{min-width:950px}}
+
+.perf-circuit-dialog{width:min(1500px,96vw);max-width:96vw}.perf-real-circuit.is-large svg{min-width:2400px}.perf-real-circuit.is-large{max-height:75vh;overflow:auto}.performance-guide,.folded-performance{scroll-margin-top:120px}.perf-real-circuit [role=button]:focus{outline:2px solid #84adff}.perf-step-controls{align-items:center;margin:16px 0}.perf-guide-card figure{margin:20px 0}.perf-real-results{margin-top:22px}.perf-real-results .spice-log{max-height:400px;overflow:auto;white-space:pre}.perf-real-circuit text.sch-mos-annotation{font-size:12px}
+
+.perf-real-circuit .sch-symbol{stroke:currentColor;stroke-width:1.8;fill:none}
+
+.performance-plot{margin:20px 0;min-width:0}.performance-plot>header{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 18px}.performance-plot>header h4{font-size:14px;color:#c4dce7;margin:0}.performance-plot>header span{font:11px monospace;color:#96b5c5;overflow-wrap:anywhere}.perf-plot-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:9px 0;font-size:11px;color:#a9c3d0}.perf-plot-legend span{display:inline-flex;align-items:center;gap:7px}.perf-plot-legend i{display:inline-block;width:18px;height:2px}.performance-plot>.plot-wrap{margin-top:8px}
+
+.perf-fixture-selector{min-width:0;margin:20px 0}.perf-fixture-selector>h4,.perf-fixture-selector>h3{margin:0 0 6px}
+.perf-fixture-selector>label,.perf-real-results details>label{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;color:#a9c3d0;font-size:13px}
+.perf-fixture-selector select,.perf-real-results details>label select{max-width:100%}
+.perf-bench-sheet{min-width:0;background:#10212b;border:1px solid #355260;margin:12px 0;padding:16px}
+.perf-bench-sheet>header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px 18px}
+.perf-bench-sheet>header h4{margin:5px 0 0;color:#d3e7ef;font-size:17px}
+.perf-bench-status{color:#67d8cd;border:1px solid #31555a;background:#143137;font-size:11px;padding:4px 7px}
+.perf-bench-analysis{font:12px/1.7 monospace;color:#9fbdca;overflow-wrap:anywhere}
+.perf-bench-sheet .perf-bench-actions{flex-wrap:wrap;gap:8px;margin:12px 0}.perf-bench-actions button,.perf-mos-open{display:inline-flex;align-items:center;gap:6px}
+.perf-bench-actions .perf-mos-open{border-color:#67d8cd;color:#67d8cd}
+.perf-branches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:7px;margin:10px 0 16px}
+.perf-branch{display:flex;flex-direction:column;min-width:0;border:1px solid #2b4654;background:#0b1a24;padding:6px 8px}
+.perf-branch.is-focus{border-color:#bc8a52;background:#252821}
+.perf-branch strong{font:600 12px monospace;color:#a9d3de}.perf-branch.is-focus strong{color:#ffc68b}
+.perf-branch svg{width:100%;display:block;max-height:55px;fill:none;stroke:#81b5c4;stroke-width:1.65}
+.perf-branch.is-focus svg{stroke:#f3ba82}.perf-branch svg text{stroke:none;fill:#b6ced9;font:600 15px monospace}
+.perf-branch code,.perf-branch small{font:11px/1.55 monospace;color:#aec7d2;overflow-wrap:anywhere}
+.perf-bench-netlist{margin:10px 0}.perf-bench-netlist .spice-log{max-height:380px;overflow:auto;white-space:pre}
+.perf-loop-route{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0;font-size:13px;color:#add3dd}
+.perf-loop-route span{display:flex;align-items:center;gap:8px}
+.perf-real-circuit .perf-active-device .sch-symbol{stroke:#ffc68b}.perf-real-circuit .perf-active-device text{fill:#ffc68b}
+dialog.dialog.wide.perf-circuit-dialog{width:min(1500px,calc(100vw - 24px));max-width:calc(100vw - 24px)}
+.perf-real-circuit.is-fit svg{min-width:0;max-height:calc(90dvh - 195px)}
+.perf-canvas-scale button[aria-pressed=true]{color:#67d8cd;border-color:#67d8cd}
+@media(max-width:560px){.perf-bench-sheet{padding:10px}.perf-branches{grid-template-columns:repeat(2,minmax(0,1fr))}.perf-bench-actions button{max-width:100%;white-space:normal}}
+
+.folded-performance .offset-mc{margin-top:24px;padding-top:18px;border-top:1px solid #355260;scroll-margin-top:120px;min-width:0}
+.offset-mc h3{margin:5px 0 8px}
+.offset-mc .button-row{flex-wrap:wrap;margin:12px 0}
+.offset-mc-results,.offset-mc-sample{min-width:0}
+.offset-mc-results>p,.offset-mc-sample>p{margin:9px 0;overflow-wrap:anywhere}
+.offset-mc .perf-metric-cards strong{font-size:clamp(13px,1.6vw,19px)}
+.offset-mc-sample{padding:14px;border:1px solid #355260}
+.offset-mc-sample>label{display:grid;gap:6px;width:min(100%,340px)}
+.offset-mc-sample select{background:var(--surface);color:var(--text);border:1px solid var(--line);min-width:0;max-width:100%;padding:7px}
+.offset-mc-sample details{margin-top:10px}
+.offset-mc-sample summary{cursor:pointer}
+.offset-mc-sample pre.spice-log,.offset-mc .notice pre.spice-log{max-height:260px;overflow:auto;white-space:pre}

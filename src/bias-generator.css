@@ -1,0 +1,8 @@
+.bias-generator-lab .metrics strong { font-size: 17px; white-space: normal; overflow-wrap: anywhere; }
+.bias-generator-lab [role="group"] button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.bias-generator-lab .deep-controls label { min-width: 0; }
+@media(max-width:640px) {
+  .bias-generator-lab .metrics { display: block; }
+  .bias-generator-lab .metrics > div { display: grid; grid-template-columns: 115px minmax(0,1fr); align-items: baseline; gap: 10px; border: 0; border-bottom: 1px solid var(--line); padding: 10px 0; min-width: 0; }
+  .bias-generator-lab .metrics strong { font-size: 15px; }
+}

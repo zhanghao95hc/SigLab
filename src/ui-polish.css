@@ -1,0 +1,35 @@
+/* Reading and drawing share a palette, with different information densities. */
+:root{--canvas-grid:#29414b38;--line-soft:#263640;--signal-q:var(--trace-primary);--signal-qb:var(--trace-secondary);--signal-bl:var(--trace-blue);--signal-blb:var(--trace-violet);--signal-wl:var(--trace-reference)}
+.workspace.reading-workspace{max-width:1100px}
+.theory-article{padding:30px 32px;font-size:16px;line-height:1.95}
+.theory-article p,.theory-article li{font-size:16px;line-height:1.95}
+.theory-article section p,.theory-article section li{font-size:16px;line-height:1.95}
+.theory-article h2{font-size:22px;line-height:1.55;margin-top:28px}.theory-article h3{font-size:19px;line-height:1.65}
+.theory-article>.article-intro,.theory-opening>p,.lesson-primer>p,.primer-example p,.theory-model-topic>section>p{max-width:76ch}
+.theory-article .theory-step{font-size:12px}.theory-article .lesson-primer{padding:6px 0 30px}.lesson-primer h3:not(:first-child){margin-top:30px}
+.theory-article .primer-example{max-width:80ch;margin-top:26px}.primer-example strong{font-size:14px}
+.theory-index{position:sticky;top:48px;z-index:19;background:var(--surface);padding:10px 0;margin-bottom:24px;border-color:var(--line-soft)}
+.theory-index button{font-size:13px;min-height:38px}.theory-index button:hover{border-color:var(--accent)}
+.theory-article [id],.theory-article .principle-step-detail,.theory-article .guide-observation,.theory-article .principle-circuit,.theory-article .guide-key-waveform{scroll-margin-top:125px}
+.theory-article .principle-guide-title{font-size:21px}.theory-article .principle-conditions{max-width:none;padding:14px 18px}
+.theory-article .principle-conditions small,.theory-article .principle-scope,.theory-article .principle-sources,.theory-article .principle-pitfall{font-size:14px;line-height:1.9}
+.theory-article .principle-step-detail{border-color:var(--line-soft);background:var(--surface-raised);padding:14px 18px}
+.theory-article .principle-step-detail p{font-size:15px;grid-template-columns:84px minmax(0,1fr);gap:16px;margin:10px 0}
+.theory-article .principle-device-note p,.theory-article .principle-node-legend dd,.theory-article .plot-note{font-size:14px;line-height:1.9}
+.theory-article .principle-facts dt{font-size:13px}.theory-article .principle-facts dd{font-size:17px}
+.theory-model-topic{padding:16px 0;border-color:var(--line-soft)}.theory-model-topic summary{font-size:15px;line-height:1.8}
+.guide-step-index,.guide-support{border-color:var(--line-soft)}.principle-step-list button{min-height:42px;font-size:14px}.principle-step-toolbar{padding:10px 0}
+.mos-schematic text.mos-name{font-size:15px;font-weight:600}.mos-schematic text.mos-type{font-size:11px}.mos-schematic text.mos-net-label{font-size:15px;font-weight:600}.mos-schematic text.mos-pin{font-size:10px}
+.mos-schematic text.course-mos-dim,.principle-circuit svg text.course-mos-dim{font:11px Consolas,monospace;stroke-width:2.8px}
+.plot-wrap svg text{font-size:12px}.plot-tools{gap:12px}.plot-tools button{min-height:36px}.legend{row-gap:9px}.legend i{width:22px}
+.panel{border-color:var(--line-soft)}.panel-title h2{line-height:1.6}.unit-summary,.experiment-guide p,.experiment-guide li{font-size:14px;line-height:1.9}
+@media(max-width:680px){.theory-article{padding:20px 16px}.theory-article p,.theory-article li{font-size:15px}.theory-article h2{font-size:20px}.theory-article h3{font-size:18px}.theory-index{flex-wrap:nowrap;overflow-x:auto;padding:8px 0;gap:6px}.theory-index button{flex:none;min-height:40px;padding:8px 10px}.theory-article .principle-step-detail p{grid-template-columns:1fr;gap:3px;font-size:14px}.theory-article .principle-conditions{padding:12px}.theory-article .principle-guide-title{font-size:19px}.plot-wrap svg text{font-size:12px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}html{scroll-behavior:auto}}
+.signal-legend{align-items:center;margin-top:10px}.signal-legend button{background:transparent;border-color:transparent;padding:6px 9px;font-size:13px;min-height:36px;color:var(--text)}.signal-legend button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}.signal-legend button i{flex:none}.signal-link-note{font-size:12px!important;color:var(--muted);margin:4px 0 12px!important}
+.sram-schematic .sram-signal[role=button]{cursor:pointer;paint-order:stroke;stroke:var(--canvas);stroke-width:3px;stroke-linejoin:round}.sram-schematic .sram-signal[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:5px}.sram-schematic.sram-has-signal .sram-signal:not(.signal-selected){opacity:.25}.sram-schematic .sram-signal.signal-selected{stroke-width:3px}
+.lab-navigator{position:sticky;top:48px;z-index:19;display:flex;align-items:center;gap:12px;padding:10px 14px;margin:0 0 18px;background:var(--surface);border-bottom:1px solid var(--line);color:var(--accent);min-width:0}.lab-navigator label{display:flex;align-items:center;gap:14px;font-size:13px;min-width:0}.lab-navigator select{font-family:inherit;font-size:13px;color:var(--text);background:var(--soft);border:1px solid var(--line);padding:7px 10px;max-width:420px;min-width:0;min-height:36px}.lab-navigator>span{margin-left:auto;color:var(--muted);font-size:12px}.primary-column h2[id]{scroll-margin-top:132px}
+.sram-schematic .sram-signal[role=button]{pointer-events:all;scroll-margin-block:150px}.sram-schematic .sram-signal[role=button]>rect{pointer-events:all;stroke:none}.sram-schematic .sram-signal[role=button]>text{pointer-events:none;paint-order:stroke;stroke:var(--canvas);stroke-width:3px}
+@media(max-width:680px){.lab-navigator{gap:8px;padding:8px 10px}.lab-navigator>span{display:none}.lab-navigator label{flex:1;font-size:12px;gap:8px}.lab-navigator select{width:100%;font-size:12px;min-height:38px}.lab-navigator>svg{display:none}}
+@media(max-width:680px){.theory-article section p,.theory-article section li{font-size:15px;line-height:1.95}}
+.lab-queue-indicator{margin-left:auto;color:#e8b66f;font-size:11px}
+@media(max-width:560px){.lab-navigator:has(.lab-queue-indicator){flex-wrap:wrap;gap:5px 9px}.lab-queue-indicator{width:100%;margin:0}}

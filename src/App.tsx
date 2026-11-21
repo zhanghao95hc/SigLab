@@ -1,0 +1,223 @@
+import { defaultMosNumerics, validateMosNumerics } from './mosNumerics';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Microchip, ArrowRight, BookOpen, Check, ChevronRight, Menu, NotebookPen, PanelLeftClose, Waves } from 'lucide-react';
+import { defaults, validateParams } from './models';
+import type { LessonId, Params } from './models';
+import { lessons } from './content';
+import { Controls } from './components/Controls';
+import { CourseContinuation, CourseSubnav, LabDirectory } from './components/CourseSubpages';
+import { Lab } from './components/Lab';
+import { ExtraLab } from './components/ExtraLab';
+import { isExtraLesson, lessonIds } from './courseSchema';
+import { Challenge, References, Theory } from './components/LessonText';
+import { CourseMap, Records } from './components/Dialogs';
+import { readStored, validateExperiments, validateCourseParams, writeStored } from './storage';
+import type { Experiment } from './storage';
+import { defaultMosStimulus, validateMosStimulus } from './mosStimulus';
+import { defaultMosDesign, validateMosDesign } from './mosDesign';
+import { useSpiceConnection } from './useSpiceConnection';
+import { ExplorePanel } from './components/ExplorePanel';
+import { explorationParams, explorations, findingNote, validateExplorationProgress, validateExplorationSessions } from './explorations';
+import type { Exploration, Trend } from './explorations';
+import { ExplorationContext } from './components/ExplorationDock';
+import { LessonBoundary } from './components/LessonBoundary';
+import { SessionScope } from './useSessionState';
+import { stopRestoringReadingPosition, useReadingPosition } from './useReadingPosition';
+import { courseHref, coursePages, courseTabs as tabs, readCourseLocation } from './coursePages';
+import type { CourseTab } from './coursePages';
+import './course-pages.css';
+import { courseVersion } from './buildInfo';
+const ids = lessonIds;
+const SchematicWorkbench = lazy(() => import('./components/SchematicWorkbench'));
+const SramLab = lazy(() => import('./components/SramLab').then(m => ({ default: m.SramLab })));
+const DigitalLab = lazy(() => import('./components/DigitalLab').then(m => ({ default: m.DigitalLab })));
+const AcquisitionProject = lazy(() => import('./components/AcquisitionProject').then(m => ({ default: m.AcquisitionProject })));
+const CourseMeasurements = lazy(() => import('./components/CourseMeasurements'));
+function initialParams() {
+  return readStored('params', defaults, validateCourseParams);
+}
+export default function App() {
+  const [workbench, setWorkbench] = useState(() => location.hash === '#workbench');
+  const previousCourse = useRef('#folded');
+  useEffect(() => {
+    const update = (event: HashChangeEvent) => {
+      const open = location.hash === '#workbench';
+      if(open){
+        const previousHash = new URL(event.oldURL).hash;
+        if(previousHash !== '#workbench')previousCourse.current = previousHash || '#intro';
+      }
+      setWorkbench(open);
+    };
+    window.addEventListener('hashchange', update);
+    return () => window.removeEventListener('hashchange', update);
+  }, []);
+  return workbench ? <Suspense fallback={<p>正在加载电路工作台…</p>}><SchematicWorkbench courseLink={previousCourse.current}/></Suspense> : <CourseApp/>;
+}
+function CourseApp() {
+  const navigationRef = useRef<HTMLElement>(null);
+  const observation = useRef<{lesson:LessonId;page:string;spec:Exploration}|null>(null);
+  const [route,setRoute] = useState(() => readCourseLocation(location.hash)), [allParams, setAllParams] = useState(initialParams);
+  const {lesson,tab,page}=route, pages=coursePages(lesson,tab), currentPage=pages.find(p=>p.id===page)!;
+  const pageHeading=useRef<HTMLHeadingElement>(null), firstPage=useRef(true);
+  const [answers, setAnswers] = useState<Record<string, number | null>>(() => readStored('answers', {}, v => { if (!v || typeof v !== 'object') return {}; return Object.fromEntries(Object.entries(v).filter(([k, n]) => ids.includes(k as LessonId) && (k !== 'opamp' || readStored<number>('opamp-model-version', 1) === 2) && Number.isInteger(n) && Number(n) >= 0 && Number(n) < 3)); }));
+  const [completed, setCompleted] = useState<LessonId[]>(() => readStored('completed', [], v => Array.isArray(v) ? [...new Set(v.filter(id => ids.includes(id) && (id !== 'opamp' || readStored<number>('opamp-model-version', 1) === 2)))] : []));
+  const [notes, setNotes] = useState<Record<string, string>>(() => readStored('notes', {}, v => v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, value]) => ids.includes(k as LessonId) && typeof value === 'string' && value.length <= 20000)) : {}));
+  const [records, setRecords] = useState<Experiment[]>(() => readStored('records', [], validateExperiments));
+  const [compares, setCompares] = useState<Partial<Record<LessonId, Params>>>(() => {
+    const sessions = readStored('exploration-sessions-v1', {}, validateExplorationSessions);
+    return Object.fromEntries(ids.filter(id => sessions[id]).map(id => [id, explorationParams(id, explorations[id].find(s => s.id === sessions[id]!.id)!, 'a')]));
+  }), [dialog, setDialog] = useState<'records' | 'map' | null>(null), [mobileNav, setMobileNav] = useState(false), [toast, setToast] = useState('');
+  const [mosDesign, setMosDesign] = useState(() => readStored('mos-design-v1', defaultMosDesign, validateMosDesign));
+  const [mosStimulus, setMosStimulus] = useState(() => readStored('mos-stimulus-v1', defaultMosStimulus, validateMosStimulus));
+  const [mosNumerics, setMosNumerics] = useState(() => readStored('mos-numerics-v1', defaultMosNumerics, validateMosNumerics));
+  const spiceConnection = useSpiceConnection();
+  const [explorationProgress, setExplorationProgress] = useState(() => readStored('explorations-v1', { version: 1 as const, done: [] as string[] }, validateExplorationProgress));
+  const [explorationSessions, setExplorationSessions] = useState(() => readStored('exploration-sessions-v1', {}, validateExplorationSessions));
+  const params = allParams[lesson], content = lessons[lesson];
+  useReadingPosition(lesson,tab,page);
+  const explorationSession = explorationSessions[lesson];
+  const explorationAxis = explorations[lesson].find(s => s.id === explorationSession?.id)?.axis;
+  const activeExploration = explorations[lesson].find(s => s.id === explorationSession?.id);
+  useEffect(() => { const fn = () => setRoute(readCourseLocation(location.hash)); window.addEventListener('hashchange',fn); return () => window.removeEventListener('hashchange',fn); }, []);
+  useEffect(() => {
+    if(firstPage.current){firstPage.current=false;return;}
+    pageHeading.current?.focus({preventScroll:true});
+  },[lesson,tab,page]);
+  useEffect(()=>{
+    const pending=observation.current, root=document.getElementById('lesson-content');
+    if(!pending||!root||pending.lesson!==lesson||pending.page!==page||tab!=='lab')return;
+    const finish=()=>{
+      const el=pending.spec.target?document.getElementById(pending.spec.target):root.querySelector<HTMLElement>('[data-main-observation]');
+      if(!el)return false;
+      observation.current=null;
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.plot-tabs button')).find(b=>b.textContent===pending.spec.view||b.dataset.observationView===pending.spec.view)?.click();
+      stopRestoringReadingPosition();
+      el.scrollIntoView({block:'start',behavior:'instant'});
+      el.focus({preventScroll:true});
+      return true;
+    };
+    if(finish())return;
+    const observer=new MutationObserver(()=>{if(finish())observer.disconnect();});
+    observer.observe(root,{childList:true,subtree:true});
+    return()=>observer.disconnect();
+  },[lesson,tab,page]);
+  useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 4500); return () => clearTimeout(id); }, [toast]);
+  useEffect(()=>{const archive=()=>setToast('当前仿真结果仍可使用，但无法存入历史存档，请导出结果备份。'),settings=()=>setToast('当前参数仍可使用，但浏览器无法保存设置，请导出当前实验备份。');window.addEventListener('signal-lab:archive-unavailable',archive);window.addEventListener('signal-lab:setting-unavailable',settings);return()=>{window.removeEventListener('signal-lab:archive-unavailable',archive);window.removeEventListener('signal-lab:setting-unavailable',settings);};},[]);
+  useEffect(() => {
+    if (!mobileNav) return;
+    const previous = document.activeElement, previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    navigationRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+    function keyboard(e: KeyboardEvent) {
+      if (e.key === 'Escape') { e.preventDefault(); setMobileNav(false); return; }
+      if (e.key !== 'Tab') return;
+      const items = Array.from(navigationRef.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled])') || []).filter(el => el.getClientRects().length);
+      if (!items.length) return;
+      if (e.shiftKey && document.activeElement === items[0]) { e.preventDefault(); items.at(-1)?.focus(); }
+      else if (!e.shiftKey && document.activeElement === items.at(-1)) { e.preventDefault(); items[0].focus(); }
+    }
+    const media = matchMedia('(max-width:680px)'), resize = () => { if (!media.matches) setMobileNav(false); };
+    document.addEventListener('keydown', keyboard); media.addEventListener('change', resize);
+    return () => { document.body.style.overflow = previousOverflow; document.removeEventListener('keydown', keyboard); media.removeEventListener('change', resize); if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true }); };
+  }, [mobileNav]);
+  useEffect(() => {
+    const ok = [writeStored('params', allParams), writeStored('answers', answers), writeStored('completed', completed), writeStored('notes', notes), writeStored('records', records), writeStored('opamp-model-version', 2), writeStored('mos-design-v1', mosDesign), writeStored('mos-stimulus-v1', mosStimulus), writeStored('mos-numerics-v1', mosNumerics)].every(Boolean);
+    if (!ok) setToast('浏览器存储不可用。当前操作仍有效，请导出实验记录备份。');
+  }, [allParams, answers, completed, notes, records, mosDesign, mosStimulus, mosNumerics]);
+  useEffect(() => { if (![writeStored('explorations-v1', explorationProgress), writeStored('exploration-sessions-v1', explorationSessions)].every(Boolean)) setToast('探索进度暂时无法保存；当前实验仍可继续。'); }, [explorationProgress, explorationSessions]);
+  function navigate(id: LessonId, targetTab: CourseTab = 'principles', targetPage?:string) {
+    const href=courseHref(id,targetTab,targetPage);
+    if(location.hash!==href)location.hash=href;
+    setDialog(null);setMobileNav(false);
+  }
+  function focusTab(next: CourseTab) {
+    if(next!==tab)navigate(lesson,next);
+    document.getElementById(`tab-${next}`)?.focus({preventScroll:true});
+  }
+  function observe(spec:Exploration){
+    const target=spec.target==='digital-timing'?'timing':'core';
+    observation.current={lesson,page:target,spec};
+    navigate(lesson,'lab',target);
+  }
+  const applyParams=(p:Params)=>setAllParams(v=>({...v,[lesson]:validateParams(lesson,p)}));
+  const clearCompare=()=>setCompares(v=>({...v,[lesson]:undefined}));
+  function updateParam(key: string, value: number) { setAllParams(v => ({ ...v, [lesson]: validateParams(lesson, { ...v[lesson], [key]: value }) })); }
+  function saveRecord() {
+    const r: Experiment = { id: crypto.randomUUID(), lesson, params: { ...params }, note: notes[lesson] || '', at: new Date().toISOString(), modelVersion: lesson === 'opamp' ? 2 : 1 };
+    setRecords(v => [r, ...v].slice(0, 100)); setCompares(v => ({ ...v, [lesson]: { ...params } })); setToast('参数与笔记已保存，对照曲线已更新。');
+  }
+  function startExploration(spec: Exploration) {
+    setExplorationSessions(v => ({ ...v, [lesson]: { id: spec.id, original: v[lesson]?.original || { ...params }, originalCompare: v[lesson] ? v[lesson]!.originalCompare : compares[lesson] || null } }));
+    const a = explorationParams(lesson, spec, 'a');
+    setAllParams(v => ({ ...v, [lesson]: a })); setCompares(v => ({ ...v, [lesson]: a }));
+  }
+  function restoreExploration() {
+    if (!explorationSession) return;
+    setAllParams(v => ({ ...v, [lesson]: explorationSession.original }));
+    setCompares(v => ({ ...v, [lesson]: explorationSession.originalCompare || undefined }));
+    setExplorationSessions(v => { const next = { ...v }; delete next[lesson]; return next; });
+  }
+  function saveFinding(spec: Exploration, prediction: Trend | null) {
+    const r: Experiment = { id: crypto.randomUUID(), lesson, params: { ...params }, note: findingNote(lesson, spec, prediction, params, notes[lesson] || ''), at: new Date().toISOString(), modelVersion: lesson === 'opamp' ? 2 : 1 };
+    setRecords(v => [r, ...v].slice(0, 100)); setToast('已保存这次发现与 A/B 参数，实验参考 A 保留。');
+  }
+  const close = () => setDialog(null);
+  return <SessionScope scope={lesson}><div className="app-shell">
+    {mobileNav && <div className="navigation-scrim" aria-hidden="true" onClick={() => setMobileNav(false)}/>}
+    <aside id="course-navigation" ref={navigationRef} className={`sidebar ${mobileNav ? 'mobile-open' : ''}`}><a className="brand" href="#intro" onClick={() => navigate('intro')}><Microchip size={35} strokeWidth={1.5}/><span><strong>Signal Lab</strong><small>信号实验室</small></span></a><button className="mobile-nav-close icon-button" aria-label="收起导航" onClick={() => setMobileNav(false)}><PanelLeftClose size={20}/></button>
+      <nav aria-label="课程单元">{ids.map(id => <button key={id} className={`nav-item ${lesson === id ? 'active' : ''}`} aria-current={lesson === id ? 'page' : undefined} onClick={() => navigate(id)}><span className="nav-number">{String(lessons[id].number).padStart(2, '0')}</span><span>{lessons[id].title}</span>{completed.includes(id) && <Check size={16}/>}</button>)}<div className="nav-divider"/><button className="nav-item" onClick={() => { setDialog('map'); setMobileNav(false); }}><BookOpen size={20} strokeWidth={1.5}/>课程地图</button></nav>
+      <div className="sidebar-bottom"><a className="nav-item" href="#workbench"><Microchip size={22} strokeWidth={1.5}/>电路工作台<ChevronRight size={16}/></a><div className="learning-progress"><span>挑战进度</span><strong>{completed.length} / {ids.length} 单元</strong></div><progress className="course-progress" aria-label="课程完成进度" value={completed.length} max={ids.length}/><button className="nav-item" onClick={() => { setDialog('records'); setMobileNav(false); }}><NotebookPen size={22} strokeWidth={1.5}/>我的笔记<ChevronRight size={16}/></button></div>
+    </aside>
+    <div className="main-shell"><header className="topbar"><div className="breadcrumb"><button className="mobile-menu icon-button" aria-label="打开课程导航" aria-expanded={mobileNav} aria-controls="course-navigation" onClick={() => setMobileNav(true)}><Menu size={21}/></button><span>{content.group}</span><span className="slash">/</span><span>单元 {content.number}</span></div><button onClick={() => { setDialog('records'); setMobileNav(false); }}><NotebookPen size={16}/>实验记录{records.length > 0 && <span className="record-count">{records.length}</span>}</button></header>
+      <main><div className="lesson-heading"><h1>{content.title}</h1><p>{content.subtitle}</p></div>
+        <div className="signal-chain" aria-label="数据采集信号链">{['模拟前端', '采样保持', '比较器', 'SAR 控制', lesson === 'sram' ? 'SRAM 缓存' : '数字输出'].map((name, i) => <div className="chain-stage" key={name}><span className={(lesson === 'digital' ? i >= 3 : lesson === 'sram' ? i === 4 : lesson === 'sar' || lesson === 'delta' || lesson === 'architectures' ? i >= 1 : lesson === 'sampling' ? i === 1 : lesson === 'comparator' ? i === 2 : lesson === 'dac' ? i === 3 : i === 0) ? 'active' : ''}>{name}</span>{i < 4 && <ArrowRight size={17} strokeWidth={1.3}/>}</div>)}</div>
+        <div className="lesson-tabs" role="tablist" aria-label="学习内容">{tabs.map(({ id, title }, i) => <button role="tab" id={`tab-${id}`} key={id} aria-selected={tab === id} aria-controls="lesson-content" tabIndex={tab === id ? 0 : -1} onKeyDown={e => {
+          let next: CourseTab | undefined;
+          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length].id;
+          if (e.key === 'Home') next = tabs[0].id;
+          if (e.key === 'End') next = tabs[tabs.length - 1].id;
+          if (next) { e.preventDefault(); focusTab(next); }
+        }} className={tab === id ? 'active' : ''} onClick={() => focusTab(id)}>{title}</button>)}</div>
+        {pages.length>1&&<CourseSubnav route={route} pages={pages} queue={tab==='lab'?spiceConnection.queue:undefined} onPage={id=>navigate(lesson,tab,id)}/>}
+        <div id="lesson-content" role="tabpanel" aria-labelledby={'tab-'+tab} tabIndex={0} data-course-page={page}>
+          <header className="course-page-heading">
+            <p>{tabs.find(t=>t.id===tab)?.title} / {String(pages.indexOf(currentPage)+1).padStart(2,'0')}{tab==='lab'&&page!=='overview'&&<a className="course-directory-back" href={courseHref(lesson,'lab')}>返回实验路线</a>}</p>
+            <h2 ref={pageHeading} tabIndex={-1}>{currentPage.title}</h2><p>{currentPage.description}</p>
+          </header>
+          <ExplorationContext.Provider value={activeExploration&&tab==='lab'?{
+            title:activeExploration.title,a:explorationParams(lesson,activeExploration,'a'),b:explorationParams(lesson,activeExploration,'b'),
+            current:params,onParams:applyParams,onBack:()=>navigate(lesson,'lab','explore'),
+          }:null}>
+          <div className={'workspace'+(tab==='principles'||tab==='references'?' reading-workspace':'')+(!currentPage.controls?' course-single-column':'')}>
+            <div className="primary-column">
+              <LessonBoundary key={lesson+'-'+tab+'-'+page}>
+              {tab==='principles'&&<Theory lesson={lesson} page={page} params={params} onExperiment={id=>navigate(lesson,'lab',id)}/>}
+              {tab==='lab'&&(page==='overview'?<LabDirectory route={route} pages={pages}/>:
+                page==='explore'?<ExplorePanel lesson={lesson} params={params} session={explorationSession} done={explorationProgress.done}
+                  onStart={startExploration} onParams={applyParams} onRestore={restoreExploration} onObserve={observe}
+                  onDone={id=>setExplorationProgress(v=>v.done.includes(id)?v:{version:1,done:[...v.done,id]})} onChallenge={()=>focusTab('challenge')} onSaveFinding={saveFinding}/>:
+                page==='acquisition'?<Suspense fallback={<p>正在加载联合项目…</p>}><AcquisitionProject lesson={lesson}/></Suspense>:
+                page==='measurements'?<Suspense fallback={<p>正在加载课程测量…</p>}><CourseMeasurements lesson={lesson} params={params} connection={spiceConnection}/></Suspense>:
+                lesson==='digital'?<Suspense fallback={<p>正在加载数字 CMOS 实验…</p>}><DigitalLab page={page} params={params} setParam={updateParam} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} connection={spiceConnection}/></Suspense>:
+                lesson==='sram'?<Suspense fallback={<p>正在加载 SRAM 实验…</p>}><SramLab page={page} params={params} setParam={updateParam} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} connection={spiceConnection}/></Suspense>:
+                isExtraLesson(lesson)?<ExtraLab page={page} lesson={lesson} params={params} setParam={updateParam} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} spiceConnection={spiceConnection}/>:
+                <Lab page={page} lesson={lesson} params={params} design={mosDesign} onDesign={setMosDesign} stimulus={mosStimulus} onStimulus={setMosStimulus} numerics={mosNumerics} onNumerics={setMosNumerics} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} spiceConnection={spiceConnection}/>)}
+              {tab==='challenge'&&<Challenge lesson={lesson} params={params} predictionCorrect={answers[lesson]===content.correct} onComplete={()=>setCompleted(v=>v.includes(lesson)?v:[...v,lesson])} note={notes[lesson]||''} setNote={value=>setNotes(v=>({...v,[lesson]:value}))} onSave={saveRecord}/>}
+              {tab==='references'&&<References lesson={lesson}/>}
+              </LessonBoundary>
+              {pages.length>1&&<CourseContinuation route={route} pages={pages}/>}
+            </div>
+            {currentPage.controls&&<Controls key={lesson} lesson={lesson} params={params} activeAxis={tab==='lab'&&page==='core'?explorationAxis:undefined} showPrediction={tab==='challenge'||page==='core'}
+              setParam={updateParam} onReset={()=>{setAllParams(v=>({...v,[lesson]:{...defaults[lesson]}}));setToast('已恢复默认参数。');}}
+              onSave={saveRecord} saved={Boolean(compares[lesson])} answer={answers[lesson]??null} onAnswer={value=>setAnswers(v=>({...v,[lesson]:value}))}/>}
+          </div>
+          </ExplorationContext.Provider>
+        </div>
+        <footer className="model-footer"><Waves size={14}/>教学模型 · {content.model}<span>v{courseVersion} · 结果用于理解模型与设计取舍</span></footer>
+      </main>
+    </div>
+    {dialog === 'map' && <CourseMap onClose={close} onNavigate={id => navigate(id)} explorationDone={explorationProgress.done} completed={completed} onReset={() => { setCompleted([]); setAnswers({}); setToast('挑战进度与预测答案已重置；探索记录保留。'); }}/ >}
+    {dialog === 'records' && <Records lesson={lesson} note={notes[lesson] || ''} setNote={value => setNotes(v => ({ ...v, [lesson]: value }))} records={records} onClose={close} onSave={saveRecord} onDelete={id => setRecords(v => v.filter(r => r.id !== id))} onLoad={(id, p, note) => { setAllParams(v => ({ ...v, [id]: p })); setNotes(v => ({ ...v, [id]: note })); navigate(id, 'lab', 'core'); setToast('已载入保存的实验。'); }} onCompare={(id, p) => { setCompares(v => ({ ...v, [id]: p })); navigate(id, 'lab', 'core'); setToast('已设置对照曲线。'); }} onImport={incoming => { setRecords(v => [...incoming, ...v.filter(r => !incoming.some(i => i.id === r.id))].slice(0, 100)); setToast(`已导入 ${incoming.length} 条实验记录。`); }}/ >}
+    {toast && <div className="toast" role="status"><Check size={17}/>{toast}</div>}
+  </div></SessionScope>;
+}

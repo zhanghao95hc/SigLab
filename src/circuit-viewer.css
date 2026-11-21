@@ -1,0 +1,22 @@
+dialog.dialog.wide.circuit-dialog{width:calc(100% - 32px);max-width:1800px;height:calc(100dvh - 32px);max-height:calc(100dvh - 32px);padding:0;overflow:hidden}
+.circuit-dialog>.dialog-inner{height:100%;display:flex;flex-direction:column;padding:20px 24px;min-height:0}
+.circuit-dialog .dialog-header{flex:none;margin-bottom:12px}
+.circuit-dialog .dialog-header h2{margin:0;font-size:20px;line-height:1.5}
+.circuit-dialog:has(.mos-preview-controls) .dialog-header{position:static;padding:0}
+.circuit-viewer{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+.circuit-viewer-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 0 14px;flex:none}
+.circuit-viewer-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.circuit-viewer-tools button{min-height:38px;font-size:13px}.circuit-viewer-tools [aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.circuit-viewer-tools output{font:13px Consolas,monospace;min-width:52px;text-align:center;color:var(--text)}
+.circuit-viewer-stage{flex:1;min-height:150px;overflow:auto;overscroll-behavior:contain;padding:24px;background:var(--canvas);border:1px solid var(--line);scrollbar-gutter:stable}
+.circuit-viewer-stage.is-panning{cursor:grab;touch-action:none}.circuit-viewer-stage.is-panning:active{cursor:grabbing}.circuit-viewer-stage.is-panning *{cursor:inherit!important}
+.circuit-viewer-stage{display:flex;flex-direction:column}
+.circuit-viewer-sheet{margin:auto;min-width:0;max-width:none;flex:none}
+.circuit-viewer-sheet :is(.mos-canvas-scroll,.unit-canvas,.cmfb-canvas,.bias-generator-canvas,.circuit-wrap){width:100%;min-width:0!important;max-width:none;overflow:visible;max-height:none;margin:0}
+.circuit-viewer-sheet svg:not(.lucide){display:block;width:100%!important;min-width:0!important;max-width:none!important;height:auto!important;max-height:none!important}
+.circuit-viewer-hint{font-size:12px;color:var(--muted);padding:10px 0;flex:none}
+.circuit-viewer-caption{max-height:22dvh;overflow:auto;flex:none;font-size:14px;line-height:1.8;border-top:1px solid var(--line-soft)}
+.circuit-viewer-caption p{margin:10px 0}.circuit-viewer-caption .mos-terminal-table{margin:10px 0}.circuit-viewer-caption .mos-explanation{padding:10px 14px;margin:10px 0}
+.circuit-viewer-controls{flex:none}.circuit-viewer-controls h3{font-size:14px;margin:8px 0}.circuit-viewer-controls .mos-preview-controls{margin:0}
+@media(min-width:1100px){.circuit-dialog.has-mos-inspector>.dialog-inner{padding-right:450px}}
+@media(max-width:680px){dialog.dialog.wide.circuit-dialog{width:100%;height:100dvh;max-height:100dvh;max-width:100%;margin:0;border-radius:0}.circuit-dialog>.dialog-inner{padding:14px 12px}.circuit-viewer-toolbar{gap:6px}.circuit-viewer-tools button{padding:7px 9px;min-height:40px}.circuit-viewer-stage{padding:12px}.circuit-viewer-caption{max-height:25dvh;font-size:13px}.circuit-viewer-hint{font-size:11px}.circuit-dialog .dialog-header h2{font-size:18px}}

@@ -1,0 +1,14 @@
+Signal Lab · macOS
+
+1. 解压 ZIP，把「Signal Lab.app」拖到「应用程序」文件夹。
+2. 双击应用，默认浏览器会打开 http://127.0.0.1:5173 。课程、电路工作台和 ngspice 仿真可离线使用。
+3. 支持 Apple 芯片和 Intel 芯片，系统需为 macOS __MINIMUM_MACOS__ 或更高。包内含 Node.js 与 ngspice 47。
+
+此版本未经过 Apple 公证。首次打开若出现「无法验证开发者」，确认来源后可在「系统设置 → 隐私与安全性」选择「仍要打开」。Apple 官方说明见 https://support.apple.com/zh-cn/102445 。
+
+关闭浏览器标签不会停止本地服务。可在「活动监视器」中找到 Signal Lab，选择「退出」。再次打开课程也可直接访问上面的本地地址。
+
+默认端口被占用时，可退出占用程序，或在终端使用其他端口。
+/Applications/Signal\ Lab.app/Contents/MacOS/SignalLab --port=5174
+
+启动日志位于 ~/Library/Logs/Signal Lab/ 。浏览器学习数据按地址和端口保存，跨电脑可使用课程内「实验记录 → 导出整个学习项目」迁移。
