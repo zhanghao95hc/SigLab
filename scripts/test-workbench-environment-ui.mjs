@@ -420,6 +420,19 @@ try{
  const clean=async()=>check(await canvas.isVisible()&&!await plot.isVisible()&&!await calc.isVisible()&&!await sim.isVisible()&&!await page.locator('#workbench-raw').isVisible()&&!await page.locator('#workbench-library').isVisible()&&!await page.locator('#workbench-properties').isVisible(),'Default must be drawing only');
  await clean();await page.screenshot({path:artifacts+'/editor-default.png'});
  await library();await page.getByRole('button',{name:'RC 低通 / 阶跃',exact:true}).click();await page.getByRole('button',{name:'器件库',exact:true}).click();
+ const selection=page.getByRole('status',{name:'选中对象信息'});
+ const outputWire=page.locator('[data-wire="w2"] .sch-wire-hit');
+ await outputWire.scrollIntoViewIfNeeded();
+ const hit=await outputWire.evaluate(path=>{
+  const p=path.getPointAtLength(path.getTotalLength()*.45).matrixTransform(path.getScreenCTM());
+  return {x:p.x,y:p.y};
+ });
+ await page.mouse.click(hit.x,hit.y);
+ await selection.getByText('n2',{exact:true}).waitFor();
+ check((await selection.innerText()).includes('R1.P ↔ C1.P'),'Wire endpoints missing from selection');
+ await page.locator('[data-device="R1"] .sch-device-hit').click();
+ await selection.getByText('10 kΩ',{exact:true}).waitFor();
+ check((await selection.innerText()).includes('P → n2'),'Device pin and wire net disagree');
  await page.getByRole('button',{name:'放大画布'}).click();const box=await canvas.getAttribute('viewBox');
  const done=page.waitForResponse(r=>r.url().endsWith('/api/schematic')&&r.request().method()==='POST');
  await page.getByRole('button',{name:'运行快捷仿真',exact:true}).click();const response=await done;check((await response.json()).engine==='ngspice','Expected ngspice');

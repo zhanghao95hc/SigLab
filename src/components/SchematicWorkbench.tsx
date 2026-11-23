@@ -29,6 +29,7 @@ import { SpiceLog } from './SpiceLog';
 import { WireDragPreview } from './WireDragPreview';
 import { checkDcPaths } from '../schematicDcPaths';
 import { SchematicNavigator } from './SchematicNavigator';
+import { SchematicSelectionInfo } from './SchematicSelectionInfo';
 import { WorkbenchSimulation } from './WorkbenchSimulation';
 import { newProjectCell, WorkbenchProject } from './WorkbenchProject';
 import { InstanceVersion } from './InstanceVersion';
@@ -607,6 +608,10 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  function connect(t: Terminal) {
   if(tool==='probe'||tool==='differential'){pickProbe(t);return;}
   setPairedProbe(null);setProbe(pinKey(t));
+  if (tool === 'select') {
+   setSelected({kind:'device', id:t.device});
+   setSelectionIds([t.device]);
+  }
   if (tool === 'label') return addLabel(t);
   if (tool !== 'wire') return;
   if (!startPin) { const p = positions.get(pinKey(t)); if (p) setPointer({ x: p.x, y: p.y }); setStartPin(t); setDraftPoints([]); return; }
@@ -833,6 +838,8 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
     onReturn={()=>leaveInstance()} onSave={saveInstance}/>}<div className="sch-toolbar"><div className="sch-tool-group" role="group" aria-label="绘图工具">{([['select', '选择 / 拖动',MousePointer2], ['wire', '连线',Cable], ['pan', '平移',Hand], ['label','放置 Label L',Tag], ['probe', '添加电压探针',Crosshair], ['differential','差分探针',Crosshair]] as const).filter(([id])=>!frame||(id!=='probe'&&id!=='differential')).map(([id, label,Icon]) => <button key={id} title={label} aria-pressed={tool === id} className={tool === id ? 'active' : ''} onClick={() => { setTool(id); setStartPin(null); }}><Icon size={15}/>{label}</button>)}</div><div className="sch-tool-group" aria-label="撤销与重做"><button title="撤销" disabled={!past.length} onClick={undo}><Undo2 size={15}/>撤销</button><button title="重做" disabled={!future.length} onClick={redo}><Redo2 size={15}/>重做</button></div><details className="wb-edit-commands" onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget as Node))e.currentTarget.open=false;}} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}}><summary>更多编辑</summary><div className="wb-edit-popup">{!frame&&<div className="sch-tool-group" role="group" aria-label="子电路工具"><button onClick={() => { cancel(); setLibraryMode('pack'); }}>封装子电路</button><button onClick={() => { cancel(); setInspectCell(null); setLibraryMode('manage'); }}>子电路库</button></div>}<div className="sch-tool-group" role="group" aria-label="编辑工具"><button disabled={!selectedDevice} onClick={rotate}>旋转 R</button><button disabled={!selectionIds.length} onClick={duplicate}>复制 C</button><button disabled={!selectionIds.length} onClick={mirror}>镜像 M</button><button disabled={!selected} onClick={remove}>删除</button><button onClick={e=>{const b=e.currentTarget.getBoundingClientRect();setContextMenu({x:Math.min(innerWidth-225,b.left),y:Math.min(innerHeight-355,b.bottom+5)});}}>编辑菜单</button></div></div></details><div className="sch-tool-group sch-view-tools" role="group" aria-label="画布视图"><button onClick={() => zoom(.8)} aria-label="放大画布"><ZoomIn size={16}/></button><output aria-label="工作台缩放比例" title="相对初始图纸比例">{Math.round(initialView.w/view.w*100)}%</output><button onClick={() => zoom(1.25)} aria-label="缩小画布"><ZoomOut size={16}/></button><button onClick={() => fit()}><Maximize2 size={15}/>适配</button><button onClick={()=>setView(initialView)}>复位视图</button></div></div>
     <SchematicNavigator graph={graph} pinNodes={compiled.pinNodes} markers={compiled.markers} errors={compiled.errors} dcFindings={dcFindings} inCell={!!frame}
      onPin={p=>locateDevice(p.device,p)} onDevice={locateDevice} onNet={locateNets} onCheckMode={setShowCheckPins}/>
+    <SchematicSelectionInfo device={selectedDevice} wire={selectedWire} label={selectedLabel}
+     pinNodes={compiled.pinNodes} namedWire={!!(selectedWire && namedWireNet(selectedWire))} deviceCount={selectionIds.length}/>
     <div className="sch-routing-tools" hidden={tool!=='label'&&tool!=='wire'}><label>Label 名称<input aria-label="待放置 Label 名称" value={labelName} maxLength={24} onChange={e => setLabelName(e.target.value)}/></label><button disabled={!startPin} onClick={() => setVerticalFirst(v => !v)}>转折方向：{verticalFirst ? '先竖后横' : '先横后竖'}</button><span>W 连线 · 空白处定折点 · Shift 换方向 · 点击已有线建立分支</span></div>
     <svg className={`sch-canvas tool-${tool}`} ref={svg} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label="可编辑电路画布" tabIndex={0} onContextMenu={e => {
       e.preventDefault();

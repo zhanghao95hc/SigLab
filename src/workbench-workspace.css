@@ -156,6 +156,22 @@
 .wb-pick-notice{display:flex;align-items:center;gap:10px;color:#9be5d7}.wb-waveforms[data-tool=calculator]{padding:0;border:0;background:transparent}.wb-waveforms[data-tool=calculator] .wb-calculator{margin:0}
 .sch-app .wb-simulation,.sch-app .wb-waveforms{margin-top:0}.wb-probe-plot{margin-top:10px;scroll-margin-top:120px}.wb-workspace{scroll-margin-top:90px}
 .sch-app[data-pane=editor] .sch-canvas{height:clamp(290px,calc(100dvh - 245px),980px);max-height:none;min-height:0}
+.sch-selection-info {
+ display:flex; align-items:center; gap:10px; box-sizing:border-box; height:40px;
+ padding:4px 12px; border-bottom:1px solid var(--sch-border); background:#14242a;
+ font-size:12px; color:#bdcccf;
+}
+.sch-selection-kind {flex:none;color:#a3b6bb}
+.sch-selection-info strong {flex:none;color:#a6eadb;font:600 14px Consolas,monospace}
+.sch-selection-details {
+ display:flex; flex-wrap:wrap; align-content:start; gap:2px 14px;
+ min-width:0; max-height:100%; overflow:auto; line-height:20px;
+}
+.sch-selection-details span {overflow-wrap:anywhere}
+@media(max-width:700px){
+ .sch-selection-info {height:61px;flex-wrap:wrap;align-content:center;gap:2px 8px;padding:3px 8px}
+ .sch-selection-details {flex-basis:100%;max-height:36px;line-height:17px}
+}
 @media(max-width:700px){
  .wb-command-head .wb-title-row{padding:4px 6px;gap:5px}.wb-title-row h1{font-size:14px}.wb-title-row>a{font-size:11px}.wb-active-design{padding-left:6px;font-size:11px}.wb-head-actions button{min-height:28px;padding:3px 5px;font-size:11px}.wb-head-actions svg{display:none}
  .wb-command-row{padding:0 4px;gap:1px}.wb-tool-views{flex:1;flex-wrap:nowrap;justify-content:space-between}.wb-tool-views button{padding:5px 6px;font-size:12px}.wb-tool-views button svg{width:13px}.wb-run-strip{padding:3px 0}.sch-app .sch-tool-group{margin-right:0}
