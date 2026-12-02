@@ -1,4 +1,5 @@
-// Uses an existing Playwright CLI installation; never installs dependencies.
+import { playwrightCliPath, uiBrowserArgs, readProjectBackup } from './ui-test-runtime.mjs';
+// Exercises the course with the repository Playwright CLI.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -6,9 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execute=promisify(execFile),origin=process.argv[2]||'http://127.0.0.1:5190';
 if(new URL(origin).hostname!=='127.0.0.1')throw Error('Use an exact localhost course URL.');
-const cache=path.join(process.env.LOCALAPPDATA||os.tmpdir(),'npm-cache','_npx');
-const cli=process.env.PLAYWRIGHT_CLI||(fs.existsSync(cache)?fs.readdirSync(cache).map(d=>path.join(cache,d,'node_modules','@playwright','cli','playwright-cli.js')).find(p=>fs.existsSync(p)):undefined);
-if(!cli)throw Error('Existing Playwright CLI not found. Set PLAYWRIGHT_CLI; this check does not install tools.');
+const cli = playwrightCliPath();
 const artifacts=path.resolve(process.env.ARTIFACT_DIR||path.join(os.tmpdir(),'signal-lab-ui-'+Date.now())),session='signal-lab-check-'+Date.now();fs.mkdirSync(artifacts,{recursive:true});
 const report={origin,artifacts,steps:[]};
 fs.writeFileSync(path.join(artifacts,'invalid-project.json'),JSON.stringify({format:'signal-lab-project',version:999}));
@@ -18,7 +17,7 @@ async function step(name,body){
  const stdout=await command(['run-code',source]);let result;try{result=JSON.parse(stdout.trim());}catch{throw Error(name+': '+stdout.slice(0,4000));}report.steps.push({name,result});console.log('PASS '+name+' '+JSON.stringify(result).slice(0,500));fs.writeFileSync(path.join(artifacts,'ui-results.json'),JSON.stringify(report,null,2));return result;
 }
 try{
- await command(['open',origin+'/#intro','--browser=msedge']);
+ await command(['open',origin+'/#intro',...uiBrowserArgs()]);
  await step('15 chapters / 60 tabs / 125 diagram steps / 45 A-B experiments',`
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewportSize({width:1440,height:1000});
  let steps=0,topics=0,experiments=0;const ids=['intro','device','mos','bias','folded','opamp','noise','sampling','comparator','dac','sar','architectures','delta','sram','digital'];
@@ -53,7 +52,7 @@ try{
  await step('15 chapters on mobile / no page overflow / reading layout',`
  await page.setViewportSize({width:390,height:844});const ids=['intro','device','mos','bias','folded','opamp','noise','sampling','comparator','dac','sar','architectures','delta','sram','digital'];const heights={};for(const id of ids){await go(id,'principles','figures');await page.locator('.principle-guide').waitFor();check(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Mobile principles overflow '+id);heights[id]=await page.evaluate(()=>document.documentElement.scrollHeight);await go(id,'lab','core');await page.locator('[data-main-observation]').waitFor();check(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Mobile lab overflow '+id);}
  await go('opamp','principles','figures');await page.locator('.principle-guide').waitFor();await page.getByRole('group',{name:'读图区域'}).getByRole('button',{name:'关键波形',exact:true}).click();await page.locator('.guide-key-waveform').scrollIntoViewIfNeeded();await page.screenshot({path:artifacts+'/principles-mobile.png'});await page.getByRole('button',{name:'打开课程导航',exact:true}).click();await page.keyboard.press('Escape');check(await page.getByRole('button',{name:'打开课程导航',exact:true}).getAttribute('aria-expanded')==='false','Mobile navigation did not close');return{chapters:15,viewport:'390x844',principleHeights:heights};`);
- const backup=JSON.parse(fs.readFileSync(path.join(artifacts,'project-backup.json'),'utf8'));if(!backup.results?.length)throw Error('Project backup has no actual SPICE runs');report.backup={settings:Object.keys(backup.settings).length,rawRuns:backup.results.length};
+ const backup=readProjectBackup(path.join(artifacts,'project-backup.json'));if(!backup.results?.length)throw Error('Project backup has no actual SPICE runs');report.backup={settings:Object.keys(backup.settings).length,rawRuns:backup.results.length};
  console.log('UI PASS '+report.steps.length+' scenarios; artifacts '+artifacts);fs.writeFileSync(path.join(artifacts,'ui-results.json'),JSON.stringify(report,null,2));
 }catch(e){try{await command(['run-code',`async(page)=>{await page.screenshot({path:${JSON.stringify(artifacts.replaceAll('\\','/')+'/failure.png')}});return{url:page.url()};}`]);}catch{}console.error(e);process.exitCode=1;}
 finally{await command(['console','warning']).then(text=>fs.writeFileSync(path.join(artifacts,'browser-console.txt'),text)).catch(()=>{});await command(['close']).catch(()=>{});}

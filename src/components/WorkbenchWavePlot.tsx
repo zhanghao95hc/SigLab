@@ -2,13 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { formatMosValue as fmt } from '../schematicMos';
 import { sampleAt, type ComputedOutput, type WavePoint } from '../workbenchWaveforms';
 import type { ResolvedTimingWindow } from '../workbenchTiming';
+import { displayWavePoints } from '../waveDisplay';
 export type Trace={id:string;label:string;color:string;points:WavePoint[];dashed?:boolean;dash?:string};
-function drawingPoints(points:WavePoint[]){
- if(points.length<=1800)return points;
- const chosen=new Set<number>([0,points.length-1]),step=Math.ceil(points.length/600);
- for(let i=0;i<points.length;i+=step){let min=i,max=i;for(let j=i;j<Math.min(points.length,i+step);j++){if(points[j].y===null){chosen.add(j);continue;}if(points[min].y===null||points[j].y!<points[min].y!)min=j;if(points[max].y===null||points[j].y!>points[max].y!)max=j;}chosen.add(i);chosen.add(min);chosen.add(max);chosen.add(Math.min(points.length-1,i+step-1));}
- return [...chosen].sort((a,b)=>a-b).map(i=>points[i]);
-}
 export function WavePlot({traces,unit,domain,log,cursors,onCursor,active,title,focus,xLabel,measurement,annotation,plotId,axisUnit="s",onPick}:{traces:Trace[];unit:string;domain:[number,number];log:boolean;cursors:[number,number];onCursor:(v:number)=>void;active:number;title:string;focus:string;xLabel:string;measurement?:ComputedOutput;annotation?:{id:string;label:string;window:ResolvedTimingWindow;marker?:number};plotId?:string;axisUnit?:string;onPick?:(id:string)=>void}){
  const ref=useRef<HTMLDivElement>(null),[width,setWidth]=useState(760);
  useEffect(()=>{const observer=new ResizeObserver(es=>setWidth(es[0].contentRect.width));if(ref.current)observer.observe(ref.current);return()=>observer.disconnect();},[]);
@@ -31,7 +26,7 @@ export function WavePlot({traces,unit,domain,log,cursors,onCursor,active,title,f
  },[visible,focus]);
  const {valid,ymin,ymax}=bounds;
  const xx=(x:number)=>l+(transform(x)-lo)/(hi-lo)*(w-l-r),yy=(y:number)=>h-b-(y-ymin)/(ymax-ymin)*(h-t-b);
- const paths=useMemo(()=>valid?visible.map(v=>({...v,points:drawingPoints(v.points)})):[],[visible,valid]);
+ const paths=useMemo(()=>valid?visible.map(v=>({...v,points:displayWavePoints(v.points)})):[],[visible,valid]);
  const inverse=(v:number)=>log?10**(lo+v*(hi-lo)):lo+v*(hi-lo);
  const titleId=useId();
  const window=annotation?.window??measurement?.window;

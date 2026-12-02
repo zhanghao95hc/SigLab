@@ -38,11 +38,17 @@ import type { WorkbenchHistory } from './workbenchHistoryModel.ts';
 import { flushSweepReports, flushWorkbenchHistory, readSweepReports, readWorkbenchHistory, replaceSimulationBackup } from './workbenchHistoryStorage.ts';
 import { validateSweepReports } from './workbenchSweep.ts';
 import type { SweepReport } from './workbenchSweep.ts';
+import { projectArchiveRequest,ProjectArchiveRequestError,ProjectArchiveRestoreUncertain } from './projectArchive.ts';
+import type { ProjectArchivePreview } from './projectArchive.ts';
+import { acquisitionEvidenceKey,validateAcquisitionEvidence } from './acquisitionEvidence.ts';
+import { physicalSampleLibraryKey,validatePhysicalSampleLibrary } from './physicalSamples.ts';
 type StorageAccess=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 type Validator=(v:unknown)=>unknown;
 const object=(v:unknown)=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('字段应为对象');return v as Record<string,unknown>;};
 const boundedMap=(v:unknown,check:(v:unknown)=>boolean)=>{const r=object(v);if(Object.keys(r).some(k=>!lessonIds.includes(k as typeof lessonIds[number]))||Object.values(r).some(v=>!check(v)))throw Error('章节数据无效');return r;};
 const rules:Record<string,Validator>={
+ [acquisitionEvidenceKey]:validateAcquisitionEvidence,
+ [physicalSampleLibraryKey]:validatePhysicalSampleLibrary,
  'folded-performance-config-v1':validatePerformanceConfig,
  [offsetMonteKey]:validateOffsetMonte,
  'folded-performance-reading-v1':validatePerformanceReading,
@@ -95,4 +101,40 @@ export async function importProjectBackup(raw:unknown,storage:StorageAccess){
  try{for(const key of Object.keys(rules)){if(Object.hasOwn(snapshot.settings,key))storage.setItem('signal-lab:'+key,JSON.stringify(snapshot.settings[key]));else storage.removeItem('signal-lab:'+key);}if(snapshot.workbench||snapshot.monteCarlo||snapshot.sweepReports)await replaceSimulationBackup(snapshot.results,snapshot.workbench??await readWorkbenchHistory(),snapshot.monteCarlo,snapshot.sweepReports);else if(snapshot.results.length)await replaceResultArchive(snapshot.results);}
  catch(error){for(const [key,value]of prior){try{if(value===null)storage.removeItem('signal-lab:'+key);else storage.setItem('signal-lab:'+key,value);}catch{}}throw error;}
  return snapshot;
+}
+
+export async function prepareCompleteProjectBackup(storage:StorageAccess,request:typeof fetch=fetch){
+ const project=await exportProjectBackup(storage,true);
+ return projectArchiveRequest<{token:string;batches:number;runs:number;bytes:number}>('',project,request);
+}
+
+export async function previewCompleteProjectBackup(file:Blob,request:typeof fetch=fetch):Promise<ProjectArchivePreview>{
+ const preview=await projectArchiveRequest<ProjectArchivePreview>('/preview',file,request);
+ return {...preview,project:validateProjectBackup(preview.project)};
+}
+
+export async function restoreCompleteProjectBackup(preview:ProjectArchivePreview,storage:StorageAccess,request:typeof fetch=fetch){
+ const project=validateProjectBackup(preview.project);
+ const previous=await exportProjectBackup(storage,true);
+ try{
+  await importProjectBackup(project,storage);
+  try{return await projectArchiveRequest<{importedIds:string[];existingIds:string[]}>('/restore',{token:preview.token},request);}
+  catch(error){
+   if(!(error instanceof ProjectArchiveRequestError)||!error.uncertain)throw error;
+   try{return await projectArchiveRequest<{importedIds:string[];existingIds:string[]}>('/restore',{token:preview.token},request);}
+   catch{
+    let status:{state:'ready'|'restored';result?:{importedIds:string[];existingIds:string[]}};
+    try{status=await projectArchiveRequest('/status',{token:preview.token},request);}
+    catch{throw new ProjectArchiveRestoreUncertain('课程记录已恢复，后台批次的提交状态暂时无法确认。请恢复服务连接后再次点击恢复，沿用原归档编号核对。');}
+    if(status?.state==='restored'&&status.result)return status.result;
+    if(status?.state==='ready')throw error;
+    throw new ProjectArchiveRestoreUncertain('课程记录已恢复，后台批次返回了无法确认的提交状态。请保留归档并在连接恢复后再次确认。');
+   }
+  }
+ }catch(error){
+  if(error instanceof ProjectArchiveRestoreUncertain)throw error;
+  try{await importProjectBackup(previous,storage);}
+  catch{throw Error('恢复未完成，浏览器数据回滚失败。请保留原备份文件并重新导入。');}
+  throw error;
+ }
 }

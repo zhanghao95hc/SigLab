@@ -1,3 +1,4 @@
+import { validateSimulationProvenance, type SimulationProvenance } from './simulationProvenance.ts';
 import { validateBatchMeasurements, type BatchMeasurement } from './batchCalculations.ts';
 import { validateSchematic } from './schematic.ts';
 import type { Analysis, CircuitResult, Schematic } from './schematic.ts';
@@ -37,6 +38,7 @@ export type SweepRow = {
  error?: string;
 };
 export type SweepReport = {
+ provenance?: SimulationProvenance;
  version: 1;
  id: string;
  at: string;
@@ -49,8 +51,8 @@ export type SweepReport = {
  rows: SweepRow[];
 };
 
-export function newSweepReport(graph:Schematic,setup:ExperimentSetup,jobs:ExperimentJob[],cellId:string|null,buildId:string,courseVersion:string):SweepReport {
- return {version:1,id:crypto.randomUUID(),at:new Date().toISOString(),cellId,state:'running',graph,setup,buildId,courseVersion,
+export function newSweepReport(graph:Schematic,setup:ExperimentSetup,jobs:ExperimentJob[],cellId:string|null,buildId:string,courseVersion:string,provenance?:SimulationProvenance):SweepReport {
+ return {...(provenance?{provenance:validateSimulationProvenance(provenance)}:{}),version:1,id:crypto.randomUUID(),at:new Date().toISOString(),cellId,state:'running',graph,setup,buildId,courseVersion,
   rows:jobs.map(job=>({jobId:job.id,analysis:job.analysis,value:job.sweepValue!,state:'waiting',metrics:[]}))};
 }
 
@@ -122,7 +124,7 @@ export function validateSweepReports(raw:unknown):SweepReport[] {
     ...(row.runId===undefined?{}:{runId:string(row.runId)}),...(row.error===undefined?{}:{error:string(row.error,2000)})};
   });
   return {version:1,id,at,state,graph,setup,cellId:report.cellId===null?null:string(report.cellId),
-   buildId:string(report.buildId),courseVersion:string(report.courseVersion),rows};
+   buildId:string(report.buildId),courseVersion:string(report.courseVersion),...(report.provenance===undefined?{}:{provenance:validateSimulationProvenance(report.provenance)}),rows};
  });
 }
 

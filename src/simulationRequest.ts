@@ -1,8 +1,11 @@
 import { archiveSimulation } from './resultArchive.ts';
+import { validateSimulationProvenance } from './simulationProvenance.ts';
+import type { SimulationProvenance } from './simulationProvenance.ts';
 import { courseMosSource,beginCourseMos,finishCourseMos,failCourseMos,publishCourseMos } from './courseMosStore.ts';
 export class SimulationRequestError extends Error {
   log: string | null;
-  constructor(message: string, log: string | null = null) { super(message); this.log = log; }
+  provenance?: SimulationProvenance;
+  constructor(message: string, log: string | null = null, provenance?:SimulationProvenance) { super(message); this.log = log; this.provenance=provenance; }
 }
 
 type Endpoint = '/api/course-validation' | '/api/sampling-continuous' | '/api/schematic-noise' | '/api/folded-performance' | '/api/course-reference' | '/api/schematic' | '/api/spice' | '/api/cmfb' | '/api/sram' | '/api/sram-peripheral' | '/api/digital' | '/api/folded' | '/api/bias-generator' | '/api/sram-column' | '/api/bias-system';
@@ -27,8 +30,9 @@ export async function postSimulation<T>(endpoint: Endpoint, payload: unknown, { 
       try { data = await response.json(); }
       catch { throw new SimulationRequestError(`本地仿真服务返回了无法读取的结果（HTTP ${response.status}）。请确认教程服务正在运行后重试。`); }
       if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new SimulationRequestError('本地仿真服务返回的结果格式不正确，请重试。');
-      const diagnostic = data as { error?: unknown; log?: unknown };
-      if (!response.ok) throw new SimulationRequestError(typeof diagnostic.error === 'string' ? diagnostic.error : `本地仿真请求失败（HTTP ${response.status}），请稍后重试。`, typeof diagnostic.log === 'string' ? diagnostic.log : null);
+      const diagnostic = data as { error?: unknown; log?: unknown; provenance?:unknown };
+      const provenance=diagnostic.provenance===undefined?undefined:validateSimulationProvenance(diagnostic.provenance);
+      if (!response.ok) throw new SimulationRequestError(typeof diagnostic.error === 'string' ? diagnostic.error : `本地仿真请求失败（HTTP ${response.status}），请稍后重试。`, typeof diagnostic.log === 'string' ? diagnostic.log : null,provenance);
       if(controller.signal.aborted)throw new SimulationRequestError('本次请求已超时，请重新运行。');
       if(archive&&typeof diagnostic.log==='string'&&typeof (data as Record<string,unknown>).netlist==='string')archiveSimulation(endpoint,payload,data as Record<string,unknown>);
       if(notify)publishCourseMos(source,data as Record<string,unknown>);

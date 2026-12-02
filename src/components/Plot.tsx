@@ -1,12 +1,14 @@
 import { memo, useContext, useEffect, useId, useRef, useState } from 'react';
 import { LinkedPlotCursor } from './LinkedPlots';
 import type { Point } from '../models';
+import { displayWaveWindow, nearestWavePoint, waveMetadata } from '../waveDisplay';
 export type Series = { label: string; color: string; points: Point[]; dashed?: boolean };
 // Cursor movement does not change trace geometry. Keep long FFT paths out of that render work.
 const Trace = memo(function Trace({ trace, xmin, xmax, ymin, ymax, w, h }: { trace: Series; xmin: number; xmax: number; ymin: number; ymax: number; w: number; h: number }) {
   const xx = (v: number) => 64 + (v - xmin) / Math.max(1e-12, xmax - xmin) * (w - 84);
   const yy = (v: number) => h - 43 - (v - ymin) / Math.max(1e-12, ymax - ymin) * (h - 59);
-  return <g><path d={trace.points.map((p, i) => `${i ? 'L' : 'M'}${xx(p.x).toFixed(2)},${yy(p.y).toFixed(2)}`).join(' ')} fill="none" stroke={trace.color} strokeWidth="2.2" strokeDasharray={trace.dashed ? '6 5' : undefined} vectorEffect="non-scaling-stroke"/>{trace.points.length <= 10 && <g fill={trace.color}>{trace.points.map((p, i) => <circle key={i} cx={xx(p.x)} cy={yy(p.y)} r="2.5"/>)}</g>}</g>;
+  const points=displayWaveWindow(trace.points,xmin,xmax);
+  return <g><path d={points.map((p, i) => `${i ? 'L' : 'M'}${xx(p.x).toFixed(2)},${yy(p.y).toFixed(2)}`).join(' ')} fill="none" stroke={trace.color} strokeWidth="2.2" strokeDasharray={trace.dashed ? '6 5' : undefined} vectorEffect="non-scaling-stroke"/>{trace.points.length <= 10 && <g fill={trace.color}>{trace.points.map((p, i) => <circle key={i} cx={xx(p.x)} cy={yy(p.y)} r="2.5"/>)}</g>}</g>;
 });
 export function Plot({ series, xLabel, yLabel, xDomain, yDomain, xTicks, yTicks, formatX, formatY, title, square = false, marker, highlightedLabel, measurementWindow }: { series: Series[]; xLabel: string; yLabel: string; xDomain?: [number, number]; yDomain?: [number, number]; xTicks?: number[]; yTicks?: number[]; formatX?: (v: number) => string; formatY?: (v: number) => string; title: string; square?: boolean; marker?: { x: number; label: string }; highlightedLabel?: string; measurementWindow?:{start:number;stop:number} }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -18,7 +20,7 @@ export function Plot({ series, xLabel, yLabel, xDomain, yDomain, xTicks, yTicks,
   useEffect(() => { const observer = new ResizeObserver(entries => setWidth(Math.round(entries[0].contentRect.width))); if (ref.current) observer.observe(ref.current); return () => observer.disconnect(); }, []);
   useEffect(() => { setPinned(false); setHover(null); setCursor(.5); }, [title]);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const s of series) for (const p of s.points) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+  for (const s of series) { const bounds=waveMetadata(s.points);minX=Math.min(minX,bounds.minX);maxX=Math.max(maxX,bounds.maxX);minY=Math.min(minY,bounds.minY);maxY=Math.max(maxY,bounds.maxY); }
   if (!Number.isFinite(minX)) return <p>暂无数据</p>;
   const xmin = xDomain?.[0] ?? minX, xmax = xDomain?.[1] ?? maxX;
   let ymin = yDomain?.[0] ?? minY, ymax = yDomain?.[1] ?? maxY;
@@ -32,7 +34,7 @@ export function Plot({ series, xLabel, yLabel, xDomain, yDomain, xTicks, yTicks,
   const position = pinned ? (shared === undefined ? cursor : Math.max(0,Math.min(1,(shared-xmin)/(xmax-xmin)))) : hover;
   const hoverValue = position === null ? null : xmin + position * (xmax - xmin);
   const pin = (next: boolean, at = position ?? .5) => { setCursor(at); setPinned(next); setHover(null); linked?.update(xLabel,next ? xmin+at*(xmax-xmin) : null); };
-  const nearest = (points: Point[]) => points.reduce((a, b) => Math.abs(b.x - hoverValue!) < Math.abs(a.x - hoverValue!) ? b : a);
+  const nearest = (points: Point[]) => nearestWavePoint(points,hoverValue!);
   const pointerPosition = (element: SVGSVGElement, clientX: number) => { const rect = element.getBoundingClientRect(); return Math.max(0, Math.min(1, ((clientX - rect.left) / rect.width * w - l) / (w - l - r))); };
   return <div className="plot-wrap" ref={ref}>
     <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={title} onPointerLeave={() => setHover(null)} onPointerMove={e => { if (!pinned && e.pointerType !== 'touch') setHover(pointerPosition(e.currentTarget, e.clientX)); }} onClick={e => pin(true,pointerPosition(e.currentTarget,e.clientX))}>

@@ -11,3 +11,5 @@
 在 Mac 上可用 `./Signal\ Lab.app/Contents/MacOS/SignalLab --no-browser --port=5187` 在终端启动测试，再从源码目录运行 `node scripts/test-package.mjs http://127.0.0.1:5187`。最后用 Finder 双击检查默认浏览器打开及退出服务。
 
 [Node.js 官方归档](https://nodejs.org/dist/v24.16.0/) · [ngspice 官方下载页](https://ngspice.sourceforge.io/download.html) · [Zig 0.15.2](https://ziglang.org/download/)
+
+打包前会汇总缺少的输入，并校验当前源码与 `dist/build-manifest.json` 一致。修改源码后请先重新运行 `npm run build`。包内 `release-inputs.json` 保存各架构 Node、ngspice 和启动器的 SHA-256 与许可证位置；输入目录可提供 `ngspice-version.txt` 记录构建的引擎版本，缺少时版本字段保留为空，应用运行后仍会探测实际版本。

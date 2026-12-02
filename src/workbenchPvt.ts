@@ -1,3 +1,4 @@
+import type { SimulationProvenance } from './simulationProvenance.ts';
 import { compileSchematic, educationalMosParameters, parseEngineering, validateSchematic } from './schematic.ts';
 import { defaultExperiment, validateExperiment } from './workbenchExperiment.ts';
 import type { OutputSpec } from './workbenchExperiment.ts';
@@ -10,6 +11,8 @@ import { foldedWorkbenchExample } from './foldedWorkbench.ts';
 
 import { checkedMismatchRules,conditionMontePlan,maxMismatchJobs,type MismatchSampling } from './pvtMismatch.ts';
 import type { MonteRule } from './monteCarloConfig.ts';
+import { physicalGeometry, validatePhysicalMapping, validatePhysicalSampleSet } from './physicalSamples.ts';
+import type { PhysicalMapping, PhysicalSampleSet } from './physicalSamples.ts';
 
 export const pvtModelVersion='Signal Lab EDU MOS1 PVT v1';
 export const corners=['TT','SS','FF','SF','FS'] as const;
@@ -20,14 +23,14 @@ export const pvtMetrics={gain:{name:'低频差分增益',unit:'dB'},noise:{name:
 export const speeds={
  T:{kp:1,threshold:0},S:{kp:0.85,threshold:0.025},F:{kp:1.15,threshold:-0.025},
 } as const;
-export type PvtBench={mismatchRules?:MonteRule[];limits?:{lower:string;upper:string};calculations?:CalcDefinition[];configured?:ConfiguredMetric;name:string;graph:Schematic;kind:PvtKind;supply:string;source:string;positive:string;negative:string;start:string;stop:string;resolution:string;kfN:string;kfP:string};
-export type PvtPlan={sampling?:MismatchSampling;name:string;corners:Corner[];voltages:number[];temperatures:number[];benches:PvtBench[]};
+export type PvtBench={physicalMapping?:PhysicalMapping;mismatchRules?:MonteRule[];limits?:{lower:string;upper:string};calculations?:CalcDefinition[];configured?:ConfiguredMetric;name:string;graph:Schematic;kind:PvtKind;supply:string;source:string;positive:string;negative:string;start:string;stop:string;resolution:string;kfN:string;kfP:string};
+export type PvtPlan={physicalSamples?:PhysicalSampleSet;sampling?:MismatchSampling;name:string;corners:Corner[];voltages:number[];temperatures:number[];benches:PvtBench[]};
 export type PvtTest=Omit<PvtBench,'graph'> & {circuit:string};
 export type PvtCondition={corner:Corner;voltage:number;temperature:number};
 export type PvtRow={sample?:number;calculations?:BatchMeasurement[];condition:number;bench:number;state:'waiting'|'running'|'done'|'failed'|'invalid'|'stopped'|'interrupted';value?:number;unit?:string;error?:string;runId?:string};
 export type SampleTarget={condition:number;through:number};
 export type SampleRound={at:string;targets:SampleTarget[]};
-export type PvtReport={samplingProtocol?:string;rounds?:SampleRound[];sampling?:MismatchSampling;name:string;modelVersion:string;buildId:string;tests:PvtTest[];conditions:PvtCondition[];rows:PvtRow[]};
+export type PvtReport={physicalSamples?:PhysicalSampleSet;provenance?:SimulationProvenance;samplingProtocol?:string;rounds?:SampleRound[];sampling?:MismatchSampling;name:string;modelVersion:string;buildId:string;tests:PvtTest[];conditions:PvtCondition[];rows:PvtRow[]};
 export const pvtMaxJobs=216;
 export function foldedPvtPlan():PvtPlan{
  const graph=foldedWorkbenchExample();
@@ -74,6 +77,8 @@ export function validatePvtPlan(raw:unknown):PvtPlan{
   sampling={count:s.count,seed:s.seed};
   if(p.corners.length*voltages.length*temperatures.length*p.benches.length*s.count>maxMismatchJobs)throw Error('联合批次最多 '+maxMismatchJobs+' 次求解。');
  }
+ const physicalSamples=p.physicalSamples===undefined?undefined:validatePhysicalSampleSet(p.physicalSamples);
+ if(physicalSamples&&!sampling)throw Error('共享物理样本需要先启用失配蒙特卡洛');
  const benches=p.benches.map(b=>{
   if(!b||!Object.hasOwn(pvtMetrics,b.kind))throw Error('测试类型无效');
   const bench:PvtBench={name:checkedName(b.name),kind:b.kind,graph:validateSchematic(b.graph),supply:checkedName(b.supply),source:checkedName(b.source),
@@ -94,7 +99,8 @@ export function validatePvtPlan(raw:unknown):PvtPlan{
    if(bench.calculations.some(d=>d.analysis!==kind||bench.kind==='noise'))throw Error('表达式分析类型与 PVT 测试台不匹配');
   }
   if(sampling){
-   bench.mismatchRules=checkedMismatchRules(sampling,b.mismatchRules);
+   if(physicalSamples)bench.physicalMapping=validatePhysicalMapping(physicalSamples,b.physicalMapping,bench.graph);
+   else bench.mismatchRules=checkedMismatchRules(sampling,b.mismatchRules);
    if(b.limits){
     const {lower,upper}=b.limits;
     if(typeof lower!=='string'||typeof upper!=='string'||lower.length>40||upper.length>40)throw Error('主指标限值格式无效');
@@ -106,14 +112,18 @@ export function validatePvtPlan(raw:unknown):PvtPlan{
   const sources=bench.graph.devices.filter(d=>d.kind==='V');
   if(!sources.some(d=>d.id===bench.supply)||bench.kind!=='configured'&&(!sources.some(d=>d.id===bench.source)||bench.supply===bench.source))throw Error(bench.name+' 需要两个不同的独立电压源作为电源与输入');
   const job=pvtJob(bench,{corner:'TT',voltage:voltages[0],temperature:temperatures[0]});
-  if(sampling)conditionMontePlan(job.graph,sampling,bench.mismatchRules!);
+  if(sampling&&!physicalSamples)conditionMontePlan(job.graph,sampling,bench.mismatchRules!);
   const compiled=job.noise?compileNoise(job.graph,job.noise):compileSchematic(job.graph);
   if(compiled.errors.length)throw Error(bench.name+' · '+compiled.errors.join('、'));
   if(bench.kind!=='configured'&&(bench.positive===bench.negative||!compiled.nodes.includes(bench.positive)||(bench.negative!=='0'&&!compiled.nodes.includes(bench.negative))))throw Error(bench.name+' 的输出节点无效');
   return bench;
  });
  if(new Set(benches.map(b=>b.name)).size!==benches.length)throw Error('每个测试台需要不同的名称');
- return {name,benches,...(sampling&&{sampling}),corners:[...p.corners],voltages,temperatures};
+ if(physicalSamples){
+  const geometry=JSON.stringify(physicalGeometry(benches[0].graph,benches[0].physicalMapping!));
+  if(benches.some(b=>JSON.stringify(physicalGeometry(b.graph,b.physicalMapping!))!==geometry))throw Error('同一物理器件在各测试台需使用相同类型、W/L、nf、m 及标称 VTO/KP');
+ }
+ return {name,benches,...(physicalSamples&&{physicalSamples}),...(sampling&&{sampling}),corners:[...p.corners],voltages,temperatures};
 }
 export function pvtJob(bench:PvtBench,condition:PvtCondition){
  const graph=structuredClone(bench.graph),{corner,temperature,voltage}=condition;

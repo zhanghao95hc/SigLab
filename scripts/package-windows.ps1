@@ -10,13 +10,25 @@ function Get-PackageSha256([string]$File) {
 $projectRoot = Split-Path $PSScriptRoot -Parent
 Set-Location -LiteralPath $projectRoot
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-if (!(Test-Path -LiteralPath $compiler)) { throw 'Windows .NET Framework C# compiler not found.' }
 $appIcon = Join-Path $PSScriptRoot 'desktop/assets/signal-lab.ico'
-if (!(Test-Path -LiteralPath $appIcon)) { throw 'Application icon missing. Run scripts/build-app-icon.ps1 first.' }
+$ngspiceBinary = Join-Path $projectRoot 'tools/ngspice/Spice64/bin/ngspice_con.exe'
+$required = @($compiler, $appIcon, $ngspiceBinary, (Join-Path (Split-Path $NodePath) 'LICENSE'))
+foreach ($folder in @('lib','share')) { $required += Join-Path $projectRoot "tools/ngspice/Spice64/$folder" }
+foreach ($name in @('COPYING','AUTHORS','README')) { $required += Join-Path $projectRoot "tools/ngspice/Spice64/docs/$name" }
+$missing = @($required | Where-Object { !(Test-Path -LiteralPath $_) })
+if ($missing.Count) { throw ("Missing Windows packaging inputs:" + [Environment]::NewLine + ($missing -join [Environment]::NewLine)) }
+$nodeVersion = (& $NodePath --version | Out-String).Trim()
+if ($LASTEXITCODE -ne 0) { throw 'Node runtime unavailable.' }
+$spiceDescription = (& $ngspiceBinary --version 2>&1 | Out-String)
+if ($LASTEXITCODE -ne 0) { throw 'ngspice runtime unavailable.' }
+$spiceVersion = [regex]::Match($spiceDescription, 'ngspice[-\s]+([0-9]+(?:\.[0-9]+)*)').Groups[1].Value
+if (!$spiceVersion) { $spiceVersion = $null }
 & $NodePath --version
 if ($LASTEXITCODE -ne 0) { throw 'Node runtime unavailable.' }
 & (Join-Path (Split-Path $NodePath) 'npm.cmd') run build
 if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
+& $NodePath (Join-Path $PSScriptRoot 'build-manifest.mjs')
+if ($LASTEXITCODE -ne 0) { throw 'Web build does not match the current source.' }
 $taskBuild = Join-Path $projectRoot ('.runtime/package-' + [Guid]::NewGuid().ToString('N'))
 $payload = Join-Path $taskBuild 'payload'
 New-Item -ItemType Directory -Path $payload -Force | Out-Null
@@ -31,6 +43,13 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $spice 'docs') | Out-Null
     foreach ($name in @('COPYING','AUTHORS','README')) { Copy-Item -LiteralPath (Join-Path $projectRoot "tools/ngspice/Spice64/docs/$name") -Destination (Join-Path $spice 'docs') }
     Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination $payload
+    $courseBuild = [regex]::Match([IO.File]::ReadAllText((Join-Path $projectRoot 'src/buildInfo.ts')), "buildId = '([a-z0-9]+)'").Groups[1].Value
+    $inputs = @{
+        format = 'signal-lab-release-inputs'; version = 1; buildId = $courseBuild
+        node = @{ version = $nodeVersion; sha256 = (Get-PackageSha256 (Join-Path $payload 'node.exe')); license = 'NODE-LICENSE.txt' }
+        ngspice = @{ version = $spiceVersion; sha256 = (Get-PackageSha256 (Join-Path $spice 'bin/ngspice_con.exe')); license = 'tools/ngspice/Spice64/docs/COPYING' }
+    }
+    [IO.File]::WriteAllText((Join-Path $payload 'release-inputs.json'), ($inputs | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
     $manifest = Join-Path $taskBuild 'payload-manifest.txt'
     $rows = Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName | ForEach-Object {
         $relative = $_.FullName.Substring($payload.Length + 1).Replace('\', '/')

@@ -1,3 +1,4 @@
+import { playwrightCliPath, uiBrowserArgs } from './ui-test-runtime.mjs';
 // Exercises the actual packaged/local application and ngspice, using the installed CLI.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,9 +10,7 @@ import {defaultOutput} from '../src/workbenchWaveforms.ts';
 import {compileSchematic,schematicExample} from '../src/schematic.ts';
 const execute=promisify(execFile),origin=process.argv[2]||'http://127.0.0.1:5184';
 if(new URL(origin).hostname!=='127.0.0.1')throw Error('Use exact localhost.');
-const cache=path.join(process.env.LOCALAPPDATA||os.tmpdir(),'npm-cache','_npx');
-const cli=process.env.PLAYWRIGHT_CLI||fs.readdirSync(cache).map(d=>path.join(cache,d,'node_modules','@playwright','cli','playwright-cli.js')).find(p=>fs.existsSync(p));
-if(!cli)throw Error('Existing Playwright CLI required.');
+const cli = playwrightCliPath();
 const artifacts=path.resolve(process.env.ARTIFACT_DIR||path.join(os.tmpdir(),'environment-qa-'+Date.now())),session='environment-'+Date.now();
 fs.mkdirSync(artifacts,{recursive:true});
 fs.writeFileSync(path.join(artifacts,'invalid-testbench.json'),JSON.stringify({format:'signal-lab-testbench',version:99}));
@@ -35,7 +34,7 @@ async function step(name,body){
  report.steps.push({name,result});fs.writeFileSync(path.join(artifacts,'ui-results.json'),JSON.stringify(report,null,2));console.log('PASS '+name);
 }
 try{
- await command(['open',origin+'/#workbench','--browser=msedge']);
+ await command(['open',origin+'/#workbench',...uiBrowserArgs()]);
  await step('Separate enabled analyses run real OP AC TRAN jobs',`
  page.environmentErrors=[];page.on('pageerror',e=>page.environmentErrors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/NaN|Expected length/.test(m.text()))page.environmentErrors.push(m.text());});await page.setViewportSize({width:1600,height:1050});await page.getByRole('heading',{name:'电路工作台',exact:true}).waitFor();await library();await page.getByRole('button',{name:'RC 低通 / 阶跃',exact:true}).click();await view('仿真设置');
  if(await page.getByRole('button',{name:'为当前电路新建测试',exact:true}).count())await page.getByRole('button',{name:'为当前电路新建测试',exact:true}).click();
@@ -159,7 +158,7 @@ try{
  `);
  await step('Calculator run RC pick curves save and reopen the measurement',`
  await view('计算器');const panel=page.getByRole('region',{name:'波形计算器',exact:true});
- const openExamples=async()=>{const ex=panel.locator('details');if(!await ex.evaluate(el=>el.open))await ex.locator('summary').click();};
+ const openExamples=async()=>{const ex=panel.locator('details.calc-examples');if(!await ex.evaluate(el=>el.open))await ex.locator('summary').click();};
  await openExamples();await panel.getByRole('button',{name:'载入并运行 RC 带宽'}).click();
  const rc=panel.locator('[data-calculation="calc-rc"]');await rc.waitFor();await rc.click();
  check(Math.abs(Number(await rc.getAttribute('data-value'))-15877)<3,'Wrong RC bandwidth');
@@ -196,7 +195,7 @@ try{
  return{bandwidthHz:Number(await again.getAttribute('data-value')),savedAfterReload:true};
  `);
  await step('Calculator SRAM and SC locate windows plus cursor integral RMS and edge',`
- await view('计算器');const panel=page.getByRole('region',{name:'波形计算器',exact:true}),ex=panel.locator('details');
+ await view('计算器');const panel=page.getByRole('region',{name:'波形计算器',exact:true}),ex=panel.locator('details.calc-examples');
  async function load(name,id){if(!await ex.evaluate(el=>el.open))await ex.locator('summary').click();await panel.getByRole('button',{name:'载入并运行 '+name}).click();const row=panel.locator('[data-calculation="'+id+'"]');await row.click();return Number(await row.getAttribute('data-value'));}
  const diff=await load('SRAM 读周期位线差分','calc-sram');
  check(diff>.28&&diff<.30,'Wrong signed SRAM sense voltage');
@@ -227,7 +226,7 @@ try{
  return{bitlineDiffV:diff,rmsV:v,virtualErrorV:error,stepErrorV:Number(await output.getAttribute('data-value')),mobile};
  `);
  await step('Calculator history recalls post-run measurements on their original circuit',`
- await view('计算器');const panel=page.getByRole('region',{name:'波形计算器',exact:true}),ex=panel.locator('details');
+ await view('计算器');const panel=page.getByRole('region',{name:'波形计算器',exact:true}),ex=panel.locator('details.calc-examples');
  async function load(name,id){if(!await ex.evaluate(el=>el.open))await ex.locator('summary').click();await panel.getByRole('button',{name:'载入并运行 '+name}).click();await panel.locator('[data-calculation="'+id+'"]').click();}
  await load('RC 带宽','calc-rc');await panel.getByLabel('计算器名称').fill('归档传输比');
  await panel.getByRole('button',{name:'保存表达式',exact:true}).click();await panel.getByRole('button',{name:/归档传输比.*带宽/}).waitFor();
@@ -420,6 +419,7 @@ try{
  const clean=async()=>check(await canvas.isVisible()&&!await plot.isVisible()&&!await calc.isVisible()&&!await sim.isVisible()&&!await page.locator('#workbench-raw').isVisible()&&!await page.locator('#workbench-library').isVisible()&&!await page.locator('#workbench-properties').isVisible(),'Default must be drawing only');
  await clean();await page.screenshot({path:artifacts+'/editor-default.png'});
  await library();await page.getByRole('button',{name:'RC 低通 / 阶跃',exact:true}).click();await page.getByRole('button',{name:'器件库',exact:true}).click();
+ await tab('参数扫描');const newTest=page.getByRole('button',{name:'为当前电路新建测试',exact:true});if(await newTest.count())await newTest.click();await view('原理图');
  const selection=page.getByRole('status',{name:'选中对象信息'});
  const outputWire=page.locator('[data-wire="w2"] .sch-wire-hit');
  await outputWire.scrollIntoViewIfNeeded();
@@ -437,6 +437,13 @@ try{
  const done=page.waitForResponse(r=>r.url().endsWith('/api/schematic')&&r.request().method()==='POST');
  await page.getByRole('button',{name:'运行快捷仿真',exact:true}).click();const response=await done;check((await response.json()).engine==='ngspice','Expected ngspice');
  await page.getByText('结果就绪',{exact:true}).waitFor();await clean();
+ await page.locator('[data-device="R1"] .sch-device-hit').click();
+ const actions=page.getByRole('group',{name:'选中对象操作'});await actions.getByRole('button',{name:'新建计算器表达式',exact:true}).click();
+ await calc.getByLabel('计算器表达式').waitFor();check(await calc.getByLabel('计算器表达式').inputValue()==='V(n2)','Selection was not sent to calculator');
+ await view('原理图');await page.getByRole('button',{name:'资源',exact:true}).click();
+ const resources=page.getByRole('region',{name:'仿真资源与容量'});await resources.getByText('内存预算',{exact:true}).waitFor();
+ check((await resources.innerText()).includes('最多 32 路'),'Missing parallel budget');await resources.getByRole('button',{name:'关闭资源面板',exact:true}).click();await clean();
+
  await view('Plot 波形');await plot.locator('.wb-wave-plot').first().waitFor();check(!await calc.isVisible()&&!await canvas.isVisible(),'Plot should show waveform only');
  await view('计算器');const formula=calc.getByLabel('计算器表达式');await formula.fill('');await calc.getByRole('button',{name:'从图上选曲线'}).click();
  await plot.locator('.wb-trace-legend button').first().click();await formula.waitFor();const inserted=await formula.inputValue();check(inserted.includes('V('),'No curve inserted');

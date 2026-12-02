@@ -6,8 +6,6 @@ import type { LessonId, Params } from './models';
 import { lessons } from './content';
 import { Controls } from './components/Controls';
 import { CourseContinuation, CourseSubnav, LabDirectory } from './components/CourseSubpages';
-import { Lab } from './components/Lab';
-import { ExtraLab } from './components/ExtraLab';
 import { isExtraLesson, lessonIds } from './courseSchema';
 import { Challenge, References, Theory } from './components/LessonText';
 import { CourseMap, Records } from './components/Dialogs';
@@ -23,11 +21,14 @@ import { ExplorationContext } from './components/ExplorationDock';
 import { LessonBoundary } from './components/LessonBoundary';
 import { SessionScope } from './useSessionState';
 import { stopRestoringReadingPosition, useReadingPosition } from './useReadingPosition';
-import { courseHref, coursePages, courseTabs as tabs, readCourseLocation } from './coursePages';
+import { courseHref, coursePages, courseTabs as tabs, readCourseLocation,learningTierLabels } from './coursePages';
 import type { CourseTab } from './coursePages';
 import './course-pages.css';
 import { courseVersion } from './buildInfo';
+import { captureCourseExperimentSnapshot,restoreCourseExperimentSnapshot } from './courseExperimentSnapshot';
 const ids = lessonIds;
+const Lab=lazy(()=>import('./components/Lab').then(m=>({default:m.Lab})));
+const ExtraLab=lazy(()=>import('./components/ExtraLab').then(m=>({default:m.ExtraLab})));
 const SchematicWorkbench = lazy(() => import('./components/SchematicWorkbench'));
 const SramLab = lazy(() => import('./components/SramLab').then(m => ({ default: m.SramLab })));
 const DigitalLab = lazy(() => import('./components/DigitalLab').then(m => ({ default: m.DigitalLab })));
@@ -143,8 +144,20 @@ function CourseApp() {
   const clearCompare=()=>setCompares(v=>({...v,[lesson]:undefined}));
   function updateParam(key: string, value: number) { setAllParams(v => ({ ...v, [lesson]: validateParams(lesson, { ...v[lesson], [key]: value }) })); }
   function saveRecord() {
-    const r: Experiment = { id: crypto.randomUUID(), lesson, params: { ...params }, note: notes[lesson] || '', at: new Date().toISOString(), modelVersion: lesson === 'opamp' ? 2 : 1 };
-    setRecords(v => [r, ...v].slice(0, 100)); setCompares(v => ({ ...v, [lesson]: { ...params } })); setToast('参数与笔记已保存，对照曲线已更新。');
+    try {
+      const snapshot=captureCourseExperimentSnapshot(route,{design:mosDesign,stimulus:mosStimulus,numerics:mosNumerics},localStorage);
+      const r: Experiment = { id: crypto.randomUUID(), lesson, params: { ...params }, note: notes[lesson] || '', at: new Date().toISOString(), modelVersion: lesson === 'opamp' ? 2 : 1,snapshot };
+      setRecords(v => [r, ...v].slice(0, 100)); setCompares(v => ({ ...v, [lesson]: { ...params } })); setToast('已保存完整实验，可恢复当前子页、参数、管级配置和测量条件。');
+    }catch(error){setToast('实验未保存：'+(error as Error).message);}
+  }
+  function loadRecord(record:Experiment){
+    if(record.snapshot){
+      try{const href=restoreCourseExperimentSnapshot(record.snapshot,record.params,record.note,localStorage);location.hash=href;location.reload();}
+      catch(error){setToast('实验未恢复：'+(error as Error).message);}
+      return;
+    }
+    setAllParams(v=>({...v,[record.lesson]:record.params}));setNotes(v=>({...v,[record.lesson]:record.note}));
+    navigate(record.lesson,'lab','core');setToast('已载入旧记录中的参数与笔记。');
   }
   function startExploration(spec: Exploration) {
     setExplorationSessions(v => ({ ...v, [lesson]: { id: spec.id, original: v[lesson]?.original || { ...params }, originalCompare: v[lesson] ? v[lesson]!.originalCompare : compares[lesson] || null } }));
@@ -183,6 +196,7 @@ function CourseApp() {
           <header className="course-page-heading">
             <p>{tabs.find(t=>t.id===tab)?.title} / {String(pages.indexOf(currentPage)+1).padStart(2,'0')}{tab==='lab'&&page!=='overview'&&<a className="course-directory-back" href={courseHref(lesson,'lab')}>返回实验路线</a>}</p>
             <h2 ref={pageHeading} tabIndex={-1}>{currentPage.title}</h2><p>{currentPage.description}</p>
+            {currentPage.tier&&<div className="course-learning-context"><span>{learningTierLabels[currentPage.tier]} · 约 {currentPage.minutes} 分钟</span><span>前置 · {currentPage.prerequisite}</span><button onClick={saveRecord}>保存当前完整实验</button></div>}
           </header>
           <ExplorationContext.Provider value={activeExploration&&tab==='lab'?{
             title:activeExploration.title,a:explorationParams(lesson,activeExploration,'a'),b:explorationParams(lesson,activeExploration,'b'),
@@ -200,8 +214,8 @@ function CourseApp() {
                 page==='measurements'?<Suspense fallback={<p>正在加载课程测量…</p>}><CourseMeasurements lesson={lesson} params={params} connection={spiceConnection}/></Suspense>:
                 lesson==='digital'?<Suspense fallback={<p>正在加载数字 CMOS 实验…</p>}><DigitalLab page={page} params={params} setParam={updateParam} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} connection={spiceConnection}/></Suspense>:
                 lesson==='sram'?<Suspense fallback={<p>正在加载 SRAM 实验…</p>}><SramLab page={page} params={params} setParam={updateParam} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} connection={spiceConnection}/></Suspense>:
-                isExtraLesson(lesson)?<ExtraLab page={page} lesson={lesson} params={params} setParam={updateParam} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} spiceConnection={spiceConnection}/>:
-                <Lab page={page} lesson={lesson} params={params} design={mosDesign} onDesign={setMosDesign} stimulus={mosStimulus} onStimulus={setMosStimulus} numerics={mosNumerics} onNumerics={setMosNumerics} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} spiceConnection={spiceConnection}/>)}
+                isExtraLesson(lesson)?<Suspense fallback={<p>正在加载本章实验…</p>}><ExtraLab page={page} lesson={lesson} params={params} setParam={updateParam} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} spiceConnection={spiceConnection}/></Suspense>:
+                <Suspense fallback={<p>正在加载本章实验…</p>}><Lab page={page} lesson={lesson} params={params} design={mosDesign} onDesign={setMosDesign} stimulus={mosStimulus} onStimulus={setMosStimulus} numerics={mosNumerics} onNumerics={setMosNumerics} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} spiceConnection={spiceConnection}/></Suspense>)}
               {tab==='challenge'&&<Challenge lesson={lesson} params={params} predictionCorrect={answers[lesson]===content.correct} onComplete={()=>setCompleted(v=>v.includes(lesson)?v:[...v,lesson])} note={notes[lesson]||''} setNote={value=>setNotes(v=>({...v,[lesson]:value}))} onSave={saveRecord}/>}
               {tab==='references'&&<References lesson={lesson}/>}
               </LessonBoundary>
@@ -217,7 +231,7 @@ function CourseApp() {
       </main>
     </div>
     {dialog === 'map' && <CourseMap onClose={close} onNavigate={id => navigate(id)} explorationDone={explorationProgress.done} completed={completed} onReset={() => { setCompleted([]); setAnswers({}); setToast('挑战进度与预测答案已重置；探索记录保留。'); }}/ >}
-    {dialog === 'records' && <Records lesson={lesson} note={notes[lesson] || ''} setNote={value => setNotes(v => ({ ...v, [lesson]: value }))} records={records} onClose={close} onSave={saveRecord} onDelete={id => setRecords(v => v.filter(r => r.id !== id))} onLoad={(id, p, note) => { setAllParams(v => ({ ...v, [id]: p })); setNotes(v => ({ ...v, [id]: note })); navigate(id, 'lab', 'core'); setToast('已载入保存的实验。'); }} onCompare={(id, p) => { setCompares(v => ({ ...v, [id]: p })); navigate(id, 'lab', 'core'); setToast('已设置对照曲线。'); }} onImport={incoming => { setRecords(v => [...incoming, ...v.filter(r => !incoming.some(i => i.id === r.id))].slice(0, 100)); setToast(`已导入 ${incoming.length} 条实验记录。`); }}/ >}
+    {dialog === 'records' && <Records lesson={lesson} note={notes[lesson] || ''} setNote={value => setNotes(v => ({ ...v, [lesson]: value }))} records={records} onClose={close} onSave={saveRecord} onDelete={id => setRecords(v => v.filter(r => r.id !== id))} onLoad={loadRecord} onCompare={(id, p) => { setCompares(v => ({ ...v, [id]: p })); navigate(id, 'lab', 'core'); setToast('已设置对照曲线。'); }} onImport={incoming => { setRecords(v => [...incoming, ...v.filter(r => !incoming.some(i => i.id === r.id))].slice(0, 100)); setToast(`已导入 ${incoming.length} 条实验记录。`); }}/ >}
     {toast && <div className="toast" role="status"><Check size={17}/>{toast}</div>}
   </div></SessionScope>;
 }

@@ -2,6 +2,8 @@ import type { CircuitResult, Schematic } from './schematic.ts';
 import { archiveSimulation } from './resultArchive.ts';
 import { maxParallelSimulations, schematicBatchRequestLimit, schematicRequestLimit } from './simulationBatch.ts';
 import { postSimulation, SimulationRequestError } from './simulationRequest.ts';
+import { validateSimulationProvenance } from './simulationProvenance.ts';
+import type { SimulationProvenance } from './simulationProvenance.ts';
 
 type Pending = {
  graph: Schematic;
@@ -41,7 +43,7 @@ async function receiveBatch(batch: Pending[]) {
    buffer += value;
    let end: number;
    while ((end = buffer.indexOf('\n')) !== -1) {
-    const record = JSON.parse(buffer.slice(0,end)) as {index:number;result?:CircuitResult;error?:string;log?:string};
+    const record = JSON.parse(buffer.slice(0,end)) as {index:number;result?:CircuitResult;error?:string;log?:string;provenance?:SimulationProvenance};
     buffer = buffer.slice(end+1);
     const task = batch[record.index];
     if (!open.has(task)) throw new SimulationRequestError('本地服务返回的仿真任务编号无效。');
@@ -49,7 +51,7 @@ async function receiveBatch(batch: Pending[]) {
     if (record.result?.engine === 'ngspice') {
      archiveSimulation('/api/schematic',{graph:task.graph},record.result);
      task.resolve(record.result);
-    } else task.reject(new SimulationRequestError(record.error || '求解失败',record.log));
+    } else task.reject(new SimulationRequestError(record.error || '求解失败',record.log,record.provenance===undefined?undefined:validateSimulationProvenance(record.provenance)));
    }
   }
   if (open.size) throw new SimulationRequestError('批次连接提前结束，部分仿真未返回结果。');

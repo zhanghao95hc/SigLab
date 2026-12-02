@@ -1,3 +1,4 @@
+import type { SimulationProvenance } from './simulationProvenance.ts';
 /** The editor graph is the source of electrical connectivity. Crossed drawing lines never join. */
 export type DeviceKind = 'R' | 'C' | 'L' | 'NMOS' | 'PMOS' | 'V' | 'I' | 'GND' | 'J' | 'S' | 'X';
 export type PortSide = 'left' | 'right' | 'top' | 'bottom';
@@ -19,7 +20,7 @@ export const mosOpFields = ['id', 'gm', 'gds', 'gmbs', 'von', 'vdsat', 'vgs', 'v
 export type MosOpField = typeof mosOpFields[number];
 export type MosInstance = { path: string; spiceName: string; device: Device; nodes: Record<'d'|'g'|'s'|'b', string> };
 export type MosOperatingPoint = Omit<MosInstance, 'nodes'> & { values: Record<MosOpField, number> };
-export type CircuitResult = { at: string; engine: 'ngspice'; analysis: Analysis; netlist: string; log: string; columns: string[]; rows: number[][]; originalPoints: number; nodes: string[]; operatingPoint: Record<string, number>; mosOperatingPoints: MosOperatingPoint[]; snapshot: Schematic; noise?:import('./noise.ts').NoiseData; branchCurrents?: { sources: string[]; operatingPoint: Record<string,number>; rows: number[][] } };
+export type CircuitResult = { provenance?:SimulationProvenance; at: string; engine: 'ngspice'; analysis: Analysis; netlist: string; log: string; columns: string[]; rows: number[][]; originalPoints: number; nodes: string[]; operatingPoint: Record<string, number>; mosOperatingPoints: MosOperatingPoint[]; snapshot: Schematic; noise?:import('./noise.ts').NoiseData; branchCurrents?: { sources: string[]; operatingPoint: Record<string,number>; rows: number[][] } };
 export const deviceNames: Record<DeviceKind, string> = { R: '电阻', C: '电容', L: '电感', NMOS: 'NMOS · 四端', PMOS: 'PMOS · 四端', V: '电压源', I: '电流源', GND: '地 GND', J: '连接点', S: '受控开关', X: '子电路' };
 export const valueDefaults: Record<DeviceKind, Record<string, string>> = {
  R: { value: '10k' }, C: { value: '1n' }, L: { value: '1m' }, NMOS: { w: '10u', l: '1u', nf: '1', m: '1' }, PMOS: { w: '20u', l: '1u', nf: '1', m: '1' },

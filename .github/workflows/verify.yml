@@ -1,0 +1,49 @@
+name: Verify Signal Lab
+on:
+  push:
+  pull_request:
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Install ngspice on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ngspice
+      - name: Install verified ngspice on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path tools/ngspice -Force | Out-Null
+          Invoke-WebRequest 'https://sourceforge.net/projects/ngspice/files/ng-spice-rework/47/ngspice-47_64.7z/download' -OutFile tools/ngspice-47_64.7z
+          $hash = (Get-FileHash tools/ngspice-47_64.7z -Algorithm SHA256).Hash
+          if ($hash -ne '59225971BD68CDD1199443649AA4615A9E6D684933F205AB49006A3942518F5A') { throw 'ngspice archive checksum differs' }
+          7z x tools/ngspice-47_64.7z -otools/ngspice -y
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:spice
+      - run: npm run test:release
+      - run: npm run test:ui:all
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-${{ matrix.os }}
+          if-no-files-found: ignore
+          include-hidden-files: true
+          path: |
+            .runtime/ui-check-*/report.json
+            .runtime/ui-check-*/**/*.log
+            .runtime/ui-check-*/**/ui-results.json
+            .runtime/ui-check-*/**/failure.png
+            .runtime/ui-check-*/**/browser-console.txt

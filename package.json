@@ -1,6 +1,6 @@
 {
   "name": "signal-lab",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,31 +9,36 @@
   "scripts": {
     "package:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1",
     "dev": "node server/index.ts",
-    "build": "node scripts/build-info.mjs && tsc --noEmit && vite build",
+    "build": "node scripts/build-info.mjs && tsc --noEmit && vite build && node scripts/build-manifest.mjs --write",
     "start": "node server/index.ts --production",
     "test": "node --test tests/*.test.ts",
-    "test:ui": "node scripts/test-ui.mjs",
-    "test:schematic-ui": "node scripts/test-schematic-ui.mjs",
-    "test:workbench-ui": "node scripts/test-workbench-environment-ui.mjs",
-    "test:editing-ui": "node scripts/test-workbench-editing-ui.mjs",
-    "test:course-mos-ui": "node scripts/test-course-mos-ui.mjs",
+    "test:ui": "node scripts/test-ui-all.mjs --suite=course",
+    "test:schematic-ui": "node scripts/test-ui-all.mjs --suite=schematic",
+    "test:workbench-ui": "node scripts/test-ui-all.mjs --suite=workbench",
+    "test:editing-ui": "node scripts/test-ui-all.mjs --suite=editing",
+    "test:course-mos-ui": "node scripts/test-ui-all.mjs --suite=course-mos",
     "test:course-mos-api": "node scripts/test-course-mos-api.mjs",
     "test:launcher": "node scripts/test-launcher.mjs",
     "test:spice": "node --test tests/*.integration.ts",
-    "test:monte-ui": "node scripts/test-monte-carlo-ui.mjs",
-    "test:performance-ui": "node scripts/test-performance-noise-ui.mjs"
+    "test:monte-ui": "node scripts/test-ui-all.mjs --suite=monte",
+    "test:performance-ui": "node scripts/test-ui-all.mjs --suite=performance",
+    "build:verify": "node scripts/build-manifest.mjs",
+    "test:release": "node --test scripts/test-build-manifest.mjs && node scripts/test-launcher.mjs",
+    "test:ui:all": "node scripts/test-ui-all.mjs",
+    "test:ui:install": "playwright install chromium"
   },
   "dependencies": {
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
+    "katex": "^0.16.22",
     "lucide-react": "^0.468.0",
-    "katex": "^0.16.22"
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@playwright/cli": "0.1.25",
+    "@types/katex": "^0.16.7",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@types/katex": "^0.16.7",
     "@vitejs/plugin-react": "^5.0.0",
     "typescript": "^5.9.0",
     "vite": "^7.1.0"

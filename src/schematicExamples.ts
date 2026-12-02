@@ -8,6 +8,8 @@ import { defaultExperiment, withExperimentOutputs } from './workbenchExperiment.
 import { defaultOutput, sampleAt } from './workbenchWaveforms.ts';
 import { timingEdges } from './workbenchTiming.ts';
 import type { TimingWindow } from './workbenchTiming.ts';
+import { defaultScIntegratorRoles,roleCapacitance,validateScIntegratorRoles } from './measurementRoles.ts';
+import type { ScIntegratorRoles } from './measurementRoles.ts';
 const phaseEndMargin = '50n';
 
 export function scIntegratorWorkbenchSetup(graph: Schematic) {
@@ -51,31 +53,39 @@ export const extraExamples = {
  ota5: { title: '五管 OTA · 差分转单端', probe: 'MN2:d', summary: '两只 NMOS 差分输入管、两只 PMOS 电流镜负载，加一只 NMOS 尾电流管构成五管 OTA。', steps: ['VB 设置 MN5 的尾电流；INP/INM 的 1 V DC 偏置让输入对获得合适的源电位。', 'MP1 二极管连接产生 VBP，MP2 镜像左支路电流；左右支路的变化在 OUT 相加。', 'INP 的 AC=0.5∠0°，INM 的 AC=0.5∠180°，差分输入为 1 V，因此 OUT 的 dBV 可读为差分电压增益 dB。', '运行 AC，观察低频增益及 CL 造成的高频下降。改成 OP 检查 VBP、TAIL、OUT。'], note: '偏置 VB 由独立电压源提供；五管指 OTA 核心，不包含测试源与负载。有限输出电阻决定 DC 增益。' },
  'sc-integrator': { title: '开关电容积分器 · 两相时钟', probe: 'CF:p', summary: '两相非重叠时钟驱动采样/转移开关；五管 MOS OTA 与反馈电容把每次输入电荷累积为输出阶梯。', steps: ['φ1 导通 S1、关断 S2：CS 上板采样 VIN=1.02 V，下板固定 VCM=1 V，存入 CS·20 mV 电荷。', '死区内 S1/S2 均断开，避免输入源直接接到求和节点。', 'φ2 导通 S2：CS 上板接 SUM，OTA 将 SUM 拉近 VCM；采样电荷转入 CF，使输出下降。', '在波形与指标中查看第 2 个 φ2 相的 |SUM−VCM| 相末误差和窗口内 RMS。窗口从 PHI2 上升沿到下降沿前 50 ns。', '默认 CS=0.5 pF、CF=2 pF，理想每周期 ΔVOUT=−(CS/CF)(VIN−VCM)=−5 mV。到「快捷探针与原始结果」查看相邻周期的输出步进误差。缩短 φ2 高电平时间，观察误差怎样变化。'], note: 'OTA 为五管 LEVEL=1 MOS；S1/S2 为有 Ron/Roff 的受控电阻开关，不含 MOS 电荷注入。RDC=1 TΩ 提供 DC 反馈和缓慢泄漏，积分只在输出摆幅内成立。' },
 };
-export function measureScIntegrator(result: CircuitResult) {
+export function measureScIntegrator(result: CircuitResult,bindings?:ScIntegratorRoles) {
  if (result.analysis.kind !== 'tran') return [];
  const devices = result.snapshot.devices, get = (id: string) => devices.find(d => d.id === id);
- const clock = get('VPHI2'), sampleClock = get('VPHI1'), cs = get('CS'), cf = get('CF');
- const names = ['OUT','VIN','VCM','PHI1','PHI2'];
- if (!clock || !sampleClock || cs?.kind !== 'C' || cf?.kind !== 'C' || clock.kind !== 'V' || sampleClock.kind !== 'V' || clock.values.wave !== 'PULSE' || sampleClock.values.wave !== 'PULSE' || !names.every(n => result.nodes.includes(n))) return [];
- const p = parseEngineering, margin = p(phaseEndMargin);
- const phase = (node: string, clock: typeof sampleClock) => {
-  const threshold = String((p(clock.values.low) + p(clock.values.high))/2);
+ const p = parseEngineering;
+ let roles:ScIntegratorRoles,cs:number,cf:number;
+ try{
+  roles=validateScIntegratorRoles(bindings??defaultScIntegratorRoles);
+  if(!bindings){
+   const a=get('VPHI1'),b=get('VPHI2');
+   if(!a||!b||a.kind!=='V'||b.kind!=='V'||a.values.wave!=='PULSE'||b.values.wave!=='PULSE')return [];
+   roles={...roles,sampleThreshold:String((p(a.values.low)+p(a.values.high))/2),integrateThreshold:String((p(b.values.low)+p(b.values.high))/2)};
+  }
+  cs=roleCapacitance(result.snapshot,roles.samplingCap);cf=roleCapacitance(result.snapshot,roles.feedbackCap);
+ }catch{return [];}
+ if(![roles.output,roles.input,roles.common,roles.sampleClock,roles.integrateClock].every(n=>result.nodes.includes(n)))return [];
+ const phase = (node: string, threshold:string) => {
   return {
    rises:timingEdges(result,{node,direction:'rising',threshold}),
    falls:timingEdges(result,{node,direction:'falling',threshold}),
   };
  };
- const phi1=phase('PHI1',sampleClock),phi2=phase('PHI2',clock);
+ const phi1=phase(roles.sampleClock,roles.sampleThreshold),phi2=phase(roles.integrateClock,roles.integrateThreshold);
  const vector=(name:string)=>{const column=result.nodes.indexOf(name)+1;return result.rows.map(row=>({x:row[0],y:row[column]}));};
- const out=vector('OUT'),inSignal=vector('VIN'),cm=vector('VCM');
+ const out=vector(roles.output),inSignal=vector(roles.input),cm=vector(roles.common);
  const samples: { cycle: number; time: number; output: number; delta: number | null; ideal: number; stepError: number | null }[] = [];
  for (let k=0;k<Math.min(1000,phi2.falls.length);k++) {
   const a=phi1.rises[k],b=phi1.falls[k],c=phi2.rises[k],d=phi2.falls[k];
-  if (!(a<b-margin && b<c && c<d-margin && (k===0||phi2.falls[k-1]<a) && (phi1.rises[k+1]===undefined||d<phi1.rises[k+1]))) break;
-  const sampleTime=b-margin,time=d-margin;
+  const sampleMargin=p(roles.margin)*(roles.marginMode==='fraction'?b-a:1),integrateMargin=p(roles.margin)*(roles.marginMode==='fraction'?d-c:1);
+  if (!(a<b-sampleMargin && b<c && c<d-integrateMargin && (k===0||phi2.falls[k-1]<a) && (phi1.rises[k+1]===undefined||d<phi1.rises[k+1]))) break;
+  const sampleTime=b-sampleMargin,time=d-integrateMargin;
   const vin=sampleAt(inSignal,sampleTime),vcm=sampleAt(cm,sampleTime),output=sampleAt(out,time);
   if(vin===null||vcm===null||output===null)break;
-  const ideal=-p(cs.values.value)/p(cf.values.value)*(vin-vcm);
+  const ideal=-cs/cf*(vin-vcm);
   const delta=k ? output-samples[k-1].output : null;
   samples.push({cycle:k+1,time,output,delta,ideal,stepError:delta===null?null:delta-ideal});
  }

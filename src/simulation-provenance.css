@@ -1,0 +1,5 @@
+.simulation-provenance{margin:10px 0;padding:8px 10px;border:1px solid var(--line,#30454e);font-size:12px;min-width:0}
+.simulation-provenance summary{cursor:pointer;color:var(--text-secondary,#b7ced1)}
+.simulation-provenance dl{display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr);gap:6px 16px;margin:10px 0 0}
+.simulation-provenance dt{color:var(--text-secondary,#b7ced1)}
+.simulation-provenance dd{margin:0;overflow-wrap:anywhere;font-family:Consolas,monospace}

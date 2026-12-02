@@ -1,3 +1,4 @@
+import { validateSimulationProvenance, type SimulationProvenance } from './simulationProvenance.ts';
 import { measureCalculations } from './batchCalculations.ts';
 import { compileSchematic } from './schematic.ts';
 import type { CircuitResult, Schematic } from './schematic.ts';
@@ -9,6 +10,7 @@ import { runSimulationBatch } from './simulationBatch.ts';
 export async function solveMonteSample(plan:MontePlan,prior:MonteSample,options:{
  solve:(graph:Schematic)=>Promise<CircuitResult>;
  keepLog:(raw:string)=>string;
+ provenance?:SimulationProvenance;
  onProgress?:(sample:MonteSample,run?:WorkbenchRun)=>void|Promise<void>;
 }):Promise<MonteSample>{
  const jobs=prior.jobs.filter(job=>job.state==='done');
@@ -31,7 +33,7 @@ export async function solveMonteSample(plan:MontePlan,prior:MonteSample,options:
  for(const analysis of plan.analyses){
   if(sample.jobs.some(job=>job.analysis===analysis.kind))continue;
   const base={id:crypto.randomUUID(),label:`MC #${sample.index} · ${analysis.kind.toUpperCase()}`,
-   point:`MC #${sample.index} · seed ${plan.setup.monteCarlo!.seed}`,setup:plan.setup};
+   point:`MC #${sample.index} · seed ${plan.setup.monteCarlo!.seed}`,setup:plan.setup,...(options.provenance?{provenance:options.provenance}:{})};
   let run:WorkbenchRun;
   try{
    const result=await options.solve({...graph,analysis});
@@ -39,11 +41,12 @@ export async function solveMonteSample(plan:MontePlan,prior:MonteSample,options:
    sample.calculations?.push(...measureCalculations(result,plan.setup.calculations));
    const log=options.keepLog(result.log);
    sample.jobs.push({analysis:analysis.kind,state:'done',log,truncated:log.length<result.log.length,runId:base.id});
-   run={...base,at:result.at,state:'done',result};
+   run={...base,...(result.provenance?{provenance:result.provenance}:{}),at:result.at,state:'done',result};
   }catch(e){
    const error=String(e instanceof Error?e.message:e).slice(0,512),raw=String((e as {log?:string})?.log||error),log=options.keepLog(raw);
    sample.jobs.push({analysis:analysis.kind,state:'failed',error,log,truncated:log.length<raw.length,runId:base.id});
-   run={...base,at:new Date().toISOString(),state:'failed',error,log:raw};
+   const provenance=(e as {provenance?:unknown})?.provenance;
+   run={...base,...(provenance===undefined?{}:{provenance:validateSimulationProvenance(provenance)}),at:new Date().toISOString(),state:'failed',error,log:raw};
   }
   await options.onProgress?.(sample,run);
  }
@@ -65,10 +68,14 @@ export async function runMonteBatch(plan:MontePlan, initial:MonteReport, options
  await runSimulationBatch(report.samples,options.parallelism??1,options.stopped,async sample=>{
   report.samples[sample.index-1]=await solveMonteSample(plan,sample,{
    solve:options.solve,
+   provenance:report.provenance,
    keepLog:raw=>{const log=raw.slice(0,Math.min(8192,logBudget));logBudget-=log.length;return log;},
    onProgress:async(next,run)=>{
     report.samples[next.index-1]=next;
-    if(run)options.onRun?.(run);
+    if(run){
+     if(run.provenance&&!report.provenance){report.provenance=run.provenance;report.engineVersion=run.provenance.solver.version??'unknown';}
+     options.onRun?.(run);
+    }
     else await publish();
    },
   });

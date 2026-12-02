@@ -2,7 +2,9 @@ import type { LessonId, Params } from './models';
 import { validateParams } from './models.ts';
 import { defaults } from './models.ts';
 import { lessonIds } from './courseSchema.ts';
-export type Experiment = { id: string; lesson: LessonId; params: Params; note: string; at: string; modelVersion: 1 | 2 };
+import { validateCourseExperimentSnapshot } from './courseExperimentSnapshot.ts';
+import type { CourseExperimentSnapshot } from './courseExperimentSnapshot.ts';
+export type Experiment = { id: string; lesson: LessonId; params: Params; note: string; at: string; modelVersion: 1 | 2; snapshot?:CourseExperimentSnapshot };
 // 100 notes of 20,000 UTF-16 units can expand past 12 MB after JSON escaping.
 export const maxExperimentBackupBytes = 16 * 1024 * 1024;
 export const isLegacyOpamp = (r: Experiment) => r.lesson === 'opamp' && r.modelVersion === 1;
@@ -33,7 +35,9 @@ export function validateExperiments(value: unknown): Experiment[] {
       if (Object.keys(r.params).some(k => !['cc', 'cl'].includes(k))) throw new Error('旧版运放参数无效');
       return { id: r.id, lesson: r.lesson, at: r.at, note: r.note, modelVersion: 1, params: { cc: params.cc, cl: params.cl } };
     }
-    return { id: r.id, lesson: r.lesson, at: r.at, note: r.note, modelVersion: r.modelVersion, params };
+    const snapshot=r.snapshot===undefined?undefined:validateCourseExperimentSnapshot(r.snapshot);
+    if(snapshot&&snapshot.route.lesson!==r.lesson)throw Error('实验快照与章节不一致');
+    return { id: r.id, lesson: r.lesson, at: r.at, note: r.note, modelVersion: r.modelVersion, params,...(snapshot?{snapshot}:{}) };
   });
 }
 export function download(name: string, content: string, type: string) {

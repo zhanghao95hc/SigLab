@@ -1,4 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { ScMeasurementRoles } from './ScMeasurementRoles';
+import { measureScIntegrator } from '../schematicExamples';
+import { timingEdges } from '../workbenchTiming';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calculator, Crosshair, Play, Save, Trash2 } from 'lucide-react';
 import { calculatorExamples, type CalculatorExample } from '../calculatorExamples';
 import { gradeCalculation } from '../batchCalculations';
@@ -13,6 +16,7 @@ import { WavePlot } from './WorkbenchWavePlot';
 import './wave-calculator.css';
 
 type Props={
+ requestedDraft?:{id:string;formula:string;name:string;resultAt:string;analysis:CalcDefinition['analysis']};
  result:CircuitResult|null;definitions:CalcDefinition[];setDefinitions:(items:CalcDefinition[])=>void;readOnly:boolean;
  onExample:(id:CalculatorExample)=>void;busy:boolean;cursors:[number,number];range:[number,number];axisUnit:string;
  active:number;setActive:(i:number)=>void;onCursor:(x:number)=>void;onLocate:(win:ResolvedTimingWindow)=>void;
@@ -34,6 +38,10 @@ export function WaveCalculator(p:Props){
  const [windowMode,setWindowMode]=useState<'all'|'ab'|'saved'>(draft.window?'saved':'all');
  const [preview,setPreview]=useState<CalcResult|null>(null),[notice,setNotice]=useState(''),[selection,setSelection]=useState('');
  const editor=useRef<HTMLInputElement>(null),plot=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  if(!p.requestedDraft||p.requestedDraft.resultAt!==result?.at)return;
+  setDraft({...newDraft(p.requestedDraft.analysis),...p.requestedDraft});setPreview(null);setWindowMode('all');setNotice('已从选中的网络新建表达式。');
+ },[p.requestedDraft]);
  const saved=useMemo(()=>canMeasure?matching.map(d=>evaluateCalculation(result!,d)):[],[result,matching,canMeasure]);
  const figures=useMemo(()=>preview?[{id:preview.definition.id,label:preview.definition.name,color:'#67d8cd',points:preview.points}]:[],[preview]);
  const sources=useMemo(()=>{
@@ -89,7 +97,7 @@ export function WaveCalculator(p:Props){
    <label>测量<select aria-label="计算器测量" value={draft.metric} onChange={e=>{const metric=e.target.value as CalcMetric;patch({metric,reference:undefined,...(metric==='bandwidth'?{projection:'db'}:{})});}}>{Object.entries(calcMetrics).filter(([m])=>m==='last'||(kind==='ac'?m==='bandwidth':kind==='tran'&&m!=='bandwidth')).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
    {kind==='ac'&&<label>AC 表示<select aria-label="计算器 AC 表示" value={draft.projection} disabled={draft.metric==='bandwidth'} onChange={e=>patch({projection:e.target.value as Projection})}><option value="real">实部</option><option value="mag">幅值</option><option value="db">幅度 dB</option><option value="phase">展开相位 °</option></select></label>}
    <label>测量窗口<select aria-label="计算器窗口" value={windowMode} onChange={e=>setWindowMode(e.target.value as typeof windowMode)}><option value="all">全程</option><option value="ab">取当前 A–B</option>{draft.window&&<option value="saved">{windowLabel(draft)} · 已保存</option>}</select></label>
-   {['endError','rising','falling'].includes(draft.metric)&&<label>{draft.metric==='endError'?'参考终值':'交叉阈值'}{draft.reference?<span>前一相末输出 + 理想步进 <button onClick={()=>patch({reference:undefined})}>改用固定值</button></span>:<input aria-label="计算器阈值或目标" value={draft.level} onChange={e=>patch({level:e.target.value})}/>}</label>}
+   {['endError','rising','falling'].includes(draft.metric)&&<label>{draft.metric==='endError'?'参考终值':'交叉阈值'}{draft.reference?<span>前一相末输出 + 理想步进 <button onClick={()=>patch({reference:undefined,scRoles:undefined})}>改用固定值</button></span>:<input aria-label="计算器阈值或目标" value={draft.level} onChange={e=>patch({level:e.target.value})}/>}</label>}
    <label>验收下限<input aria-label="表达式验收下限" placeholder="不限" value={draft.lower??''} onChange={e=>patch({lower:e.target.value})}/></label>
    <label>验收上限<input aria-label="表达式验收上限" placeholder="不限" value={draft.upper??''} onChange={e=>patch({upper:e.target.value})}/></label>
    <label>名称<input aria-label="计算器名称" maxLength={80} value={draft.name} placeholder="以表达式命名" onChange={e=>patch({name:e.target.value})}/></label>
@@ -98,6 +106,12 @@ export function WaveCalculator(p:Props){
   </div>
   {p.readOnly&&<p>正在查看运行快照。回到匹配的当前测试即可保存表达式。</p>}
   {notice&&<p className="wb-message" role="status">{notice}</p>}
+  {canMeasure&&kind==='tran'&&draft.metric==='endError'&&<ScMeasurementRoles key={draft.id} result={result!} initial={draft.scRoles} onApply={roles=>{
+   const sample=measureScIntegrator(result!,roles)[1];
+   const start=timingEdges(result!,{node:roles.integrateClock,direction:'rising',threshold:roles.integrateThreshold})[1];
+   if(!sample||start===undefined)throw Error('未识别到两个完整积分相，请核对时钟、节点、电容路径和相末偏移。');
+   patch({reference:'sc-step',scRoles:roles,formula:'V('+roles.output+')',window:{mode:'range',start:String(start),stop:String(sample.time)}});setWindowMode('saved');
+  }}/>}
   {!!saved.length&&<div className="calc-saved"><h4>已保存的测量</h4>{saved.map(v=><div key={v.definition.id}><button className="calc-result" data-calculation={v.definition.id} data-value={v.value??undefined} onClick={()=>openResult(v)}><span><strong>{v.definition.name}</strong><code>{v.definition.formula}</code></span><span>{windowLabel(v.definition)} · {calcMetrics[v.definition.metric]}{(v.definition.lower||v.definition.upper)&&' · '+({pass:'通过',fail:'未通过',info:'未设限值',unavailable:'不可测'})[gradeCalculation(v.value,v.definition).status]}</span><b>{v.value===null?'不可用':fmt(v.value,v.metricUnit,6)} ↗</b></button><button disabled={p.readOnly} aria-label={'删除表达式 '+v.definition.name} onClick={()=>{p.setDefinitions(definitions.filter(x=>x.id!==v.definition.id));if(draft.id===v.definition.id)fresh();}}><Trash2 size={14}/></button></div>)}</div>}
   {(preview?.points.length||windowMode==='ab')?<div ref={plot} className="calc-evidence">
    <div className="calc-cursors" role="group" aria-label="计算器游标">{(['A','B'] as const).map((l,i)=><button key={l} aria-pressed={p.active===i} data-calc-cursor={l} data-position={p.cursors[i]} onClick={()=>p.setActive(i)}>移动 {l} · {fmt(p.cursors[i],p.axisUnit,6)}</button>)}<button onClick={p.onFullRange}>显示全程</button></div>

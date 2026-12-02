@@ -1,0 +1,6 @@
+.physical-sample-editor,.physical-joint-results{margin:12px 0;padding:12px;border:1px solid #42656b;background:#12252c}
+.physical-sample-editor summary{cursor:pointer;color:#9edbcf;padding:8px 0}
+.physical-sample-editor .pvt-table input{width:100px;min-width:0}
+.physical-joint-results .plot-wrap{max-width:760px;margin:12px 0}
+.physical-joint-results svg [role=button]{cursor:pointer;outline-offset:4px}
+.physical-joint-results small{display:block;color:#9bb9c0;margin-top:8px;line-height:1.7}

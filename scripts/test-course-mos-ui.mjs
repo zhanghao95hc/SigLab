@@ -1,4 +1,5 @@
-// Existing Edge / Playwright CLI. Browser plugin not available; no tool installs.
+import { playwrightCliPath, uiBrowserArgs } from './ui-test-runtime.mjs';
+// Exercises real local simulations with the repository Playwright CLI.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -6,9 +7,8 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const execute=promisify(execFile),origin=process.argv[2]||'http://127.0.0.1:5194';
 if(new URL(origin).hostname!=='127.0.0.1')throw Error('Exact localhost required');
-const cache=path.join(process.env.LOCALAPPDATA||os.tmpdir(),'npm-cache','_npx'),cli=process.env.PLAYWRIGHT_CLI||fs.readdirSync(cache).map(p=>path.join(cache,p,'node_modules','@playwright','cli','playwright-cli.js')).find(p=>fs.existsSync(p));
-if(!cli)throw Error('Existing Playwright CLI required');
-const artifacts=path.resolve(process.env.ARTIFACT_DIR||path.join(os.tmpdir(),'course-mos-'+Date.now())),session='course-mos-check-'+Date.now(),report={origin,browser:'Edge / Playwright; Browser plugin not available',steps:[]};
+const cli = playwrightCliPath();
+const artifacts=path.resolve(process.env.ARTIFACT_DIR||path.join(os.tmpdir(),'course-mos-'+Date.now())),session='course-mos-check-'+Date.now(),report={origin,browser:process.env.SIGNAL_LAB_UI_BROWSER||'chromium',steps:[]};
 fs.mkdirSync(artifacts,{recursive:true});
 const command=async args=>(await execute(process.execPath,[cli,...args,'-s='+session,'--raw'],{cwd:artifacts,windowsHide:true,timeout:180000,maxBuffer:8*1024*1024})).stdout;
 async function step(name,body){
@@ -26,7 +26,7 @@ async function step(name,body){
  report.steps.push({name,result});fs.writeFileSync(path.join(artifacts,'ui-results.json'),JSON.stringify(report,null,2));console.log('PASS '+name);
 }
 try{
- await command(['open',origin+'/#mos','--browser=msedge']);
+ await command(['open',origin+'/#mos',...uiBrowserArgs()]);
  await step('Common source: principle diagram, real OP, keyboard and popup layout',`
  await page.setViewportSize({width:1600,height:1050});await go('mos');check(await page.title()==='Signal Lab · 信号实验室','Wrong page');check(!await page.locator('vite-error-overlay').count(),'Framework error');check((await page.locator('.course-mos-dim').allTextContents()).join(' ').includes('nf=1'),'No dimensions');
  const d=await inspect('M1');const data=await run(d.getByRole('button',{name:'运行本图 SPICE · 读取工作点',exact:true}),'/api/spice');await gm(d,data.mosSnapshot.mosOperatingPoints[0].values.gm);check(!await d.locator('.sch-warning').count(),'Fresh OP marked stale');check(await d.evaluate(e=>e.parentElement===document.body),'Window must be outside course layout');check(await d.evaluate(e=>getComputedStyle(e).paddingTop)==='0px','Inherited panel padding');await page.screenshot({path:artifacts+'/common-source.png'});await page.keyboard.press('Escape');check(await popup().isVisible(),'Escape closed the MOS window');await closePopup();check(!await popup().count(),'Close button did not dismiss MOS window');return{realGm:data.mosSnapshot.mosOperatingPoints[0].values.gm,point:data.mosSnapshot.point};`);

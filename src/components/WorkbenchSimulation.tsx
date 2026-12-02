@@ -1,3 +1,4 @@
+import { validateSimulationProvenance } from '../simulationProvenance';
 import { WorkbenchSpecs } from './WorkbenchSpecs';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Square, Download, Upload, Plus, Trash2, CheckCircle2, AlertCircle, Clock3 } from 'lucide-react';
@@ -129,11 +130,12 @@ export function WorkbenchSimulation(p:Props){
     const runId=crypto.randomUUID();
     try{
      const result=await solve(job.graph),metrics=measureSweepPoint(result,outputs);
-     p.onRun({id:runId,label:job.label,point:job.point,at:result.at,state:'done',result,setup});
+     p.onRun({...(result.provenance?{provenance:result.provenance}:{}),id:runId,label:job.label,point:job.point,at:result.at,state:'done',result,setup});
      setQueue(v=>v.map(j=>j.id===job.id?{...j,status:'完成',metrics}:j));
     }catch(e){
      const error=(e instanceof Error?e.message:'仿真失败').slice(0,2000),log=e instanceof SimulationRequestError?e.log??'':error;
-     p.onRun({id:runId,label:job.label,point:job.point,at:new Date().toISOString(),state:'failed',error,log,setup});
+     const provenance=(e as {provenance?:unknown})?.provenance;
+     p.onRun({...(provenance===undefined?{}:{provenance:validateSimulationProvenance(provenance)}),id:runId,label:job.label,point:job.point,at:new Date().toISOString(),state:'failed',error,log,setup});
      setQueue(v=>v.map(j=>j.id===job.id?{...j,status:'失败',error}:j));
     }
    });

@@ -26,6 +26,14 @@
   padding:10px 12px;border:1px solid var(--line);border-radius:4px;text-decoration:none;line-height:1.55;
 }
 .course-directory a span {grid-row:2;color:var(--muted);font-size:12px}
+.course-directory a small{grid-column:1;color:var(--accent);font-size:11px}
+.course-route-group{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.course-route-group summary{cursor:pointer;color:var(--accent);font-size:14px}
+.course-route-group p{color:var(--muted);font-size:13px}
+.course-learning-context{display:flex;flex-wrap:wrap;gap:5px 16px;color:var(--muted);font-size:12px;margin-top:8px}
+.acquisition-evidence{margin:18px 0;border-top:1px solid var(--line);padding-top:14px}
+.acquisition-evidence article{padding:10px 0;border-bottom:1px solid var(--line)}
+.acquisition-evidence .button-row{margin-top:8px}
 .course-directory a svg {grid-row:1/3;grid-column:2;color:var(--accent)}
 .course-single-column .joint-project {margin:0;padding:18px}
 .course-single-column .joint-project-body {padding-top:0}

@@ -14,12 +14,16 @@ import { computeOutput,type ComputedOutput } from '../workbenchWaveforms';
 import { Plot } from './Plot';
 
 import { expressionVerdict } from '../batchCalculations';
-import { BatchCalculationResults } from './BatchCalculationResults';
+import { BatchCalculationResults, BatchMeasurementEvidence } from './BatchCalculationResults';
 import { PvtMismatchResults } from './PvtMismatchResults';
 import { localVtoRule,PvtMismatchRules } from './PvtMismatchRules';
 import { maxMismatchJobs } from '../pvtMismatch';
 import { calculatorPvtExample,mismatchPvtExample } from '../calculatorBatchExamples';
 import { defaultOutput } from '../workbenchWaveforms';
+import { newPhysicalSampleSet,suggestedPhysicalMapping } from '../physicalSamples';
+import type { PhysicalSampleSet } from '../physicalSamples';
+import { PhysicalSamplesEditor } from './PhysicalSamplesEditor';
+import { PhysicalJointResults } from './PhysicalJointResults';
 type Props={presets:ExperimentSetup[];graph:Schematic;setup:ExperimentSetup;cells:WorkbenchCell[];cellId?:string;parallelism:number;managed:ReturnType<typeof useWorkbenchBatches>;selected:string;onSelect:(v:string)=>void};
 type Artifact=WorkbenchRun & {netlist?:string};
 const kindNames=Object.keys(pvtMetrics) as PvtKind[];
@@ -29,7 +33,7 @@ function draftExample(p=foldedPvtPlan()){
  return {...p,voltages:p.voltages.join(', '),temperatures:p.temperatures.join(', ')};
 }
 function values(text:string){return text.trim()?text.trim().split(/[,，\s]+/).map(Number):[];}
-function BenchFields({bench,update,remove,mismatch}:{mismatch:boolean;bench:PvtBench;update:(patch:Partial<PvtBench>)=>void;remove:()=>void}){
+function BenchFields({bench,update,remove,mismatch,physical}:{mismatch:boolean;bench:PvtBench;update:(patch:Partial<PvtBench>)=>void;remove:()=>void;physical?:PhysicalSampleSet}){
  const nodes=useMemo(()=>compileSchematic(bench.graph).nodes,[bench.graph]);
  const sources=bench.graph.devices.filter(d=>d.kind==='V').map(d=>d.id);
  function selector(key:'source'|'supply'|'positive'|'negative',title:string,choices:string[]){
@@ -47,7 +51,7 @@ function BenchFields({bench,update,remove,mismatch}:{mismatch:boolean;bench:PvtB
    {([['start',offset?'起始 / V':'起始 / Hz'],['stop',offset?'终止 / V':'终止 / Hz'],['resolution',offset?'步长 / V':'点数 / decade'],
     ...(bench.kind==='noise'?[['kfN','NMOS KF'],['kfP','PMOS KF']]:[])] as [keyof PvtBench,string][]).map(([key,title])=>
     <label key={key}>{title}<input value={String(bench[key])} onChange={e=>update({[key]:e.target.value})}/></label>)}</>}</div>
-  {mismatch&&<PvtMismatchRules bench={bench} update={update}/>}
+  {mismatch&&<PvtMismatchRules bench={bench} update={update} physical={physical}/>}
   {!!bench.calculations?.length&&<p>自动测量 · {bench.calculations.map(d=>d.name).join('、')}</p>}
   <button onClick={remove}>移除此测试台</button></details>;
 }
@@ -76,7 +80,7 @@ function TimingEvidence({output}:{output:ComputedOutput}){
  return <><div className="button-row"><button onClick={()=>setFull(!full)}>{full?'定位测量窗口':'显示全程'}</button>{['A','B'].map((name,i)=><button key={name} aria-pressed={active===i} onClick={()=>setActive(i)}>移动 {name}</button>)}</div>
  <WavePlot traces={[{points:output.points,label:output.spec.label,id:output.spec.id,color:'#67d8cd'}]} unit={output.unit} domain={full?[lo,hi]:[Math.max(lo,w.start-pad),Math.min(hi,w.stop+pad)]} log={false} cursors={cursors} active={active} onCursor={x=>setCursors(active===0?[x,cursors[1]]:[cursors[0],x])} title={output.spec.label} focus="" xLabel="时间 / s" measurement={output}/></>;
 }
-function Evidence({run,test,row,model,close}:{run:Artifact;test:PvtReport['tests'][number];row:PvtRow;model:string;close:()=>void}){
+function Evidence({run,test,row,model,close,metric:metricId}:{run:Artifact;test:PvtReport['tests'][number];row:PvtRow;model:string;close:()=>void;metric?:string}){
  const [pane,setPane]=useState(run.result?'波形':'日志');
  const configured=test.configured,analysis=run.result?.analysis??configured?.analysis;
  const frequency=analysis?.kind==='ac',offset=test.kind==='offset';
@@ -84,6 +88,8 @@ function Evidence({run,test,row,model,close}:{run:Artifact;test:PvtReport['tests
  const metric=pvtMetrics[test.kind],computed=useMemo(()=>run.result&&configured?computeOutput(run.result,configured.output):null,[run,configured]);
  const yLabel=computed?computed.expression+' / '+computed.unit:offset?'差分输出 / V':test.kind==='gain'?'增益 / dB':'噪声密度 / nV/√Hz';
  const xLabel=frequency?'频率 / Hz（对数）':offset?test.source+' / mV':analysis?.kind==='tran'?'时间 / s':analysis?.kind==='dc'?analysis.source+' 扫描值':'工作点';
+ const calculation=test.calculations?.find(d=>d.id===metricId),measurement=row.calculations?.find(m=>m.id===metricId);
+ if(calculation&&measurement&&run.result)return <><button onClick={close}>关闭回放</button><BatchMeasurementEvidence run={run} d={calculation} point={{label:run.point,metric:measurement,runId:run.id,state:row.state,verdict:measurement.status}}/></>;
  return <section className="pvt-evidence" aria-label="条件点归档"><header><div><h4>{run.label} · {run.point}</h4><small>{model} · {run.at} · {run.id}</small></div><button onClick={close}>关闭回放</button></header>
   <p>{test.circuit} · {test.supply} · {configured?configured.analysis.kind.toUpperCase()+' · '+configured.output.label:test.source+' → V('+test.positive+', '+test.negative+') · '+test.start+' 至 '+test.stop+(offset?' V':' Hz')+' · '+metric.name} {row.value===undefined?row.error:display(row.value)+' '+(row.unit??metric.unit)}</p>
   <div className="button-row">{['波形','网表','日志'].map(t=><button key={t} aria-pressed={pane===t} onClick={()=>setPane(t)}>{t}</button>)}</div>
@@ -99,7 +105,7 @@ export default function WorkbenchPvt({graph,setup,cells,presets,cellId,paralleli
  const [draft,setDraft]=useSessionState('@pvt-draft-'+(cellId??'legacy'),draftExample);
  const [analysisIndex,setAnalysisIndex]=useState(0),[outputIndex,setOutputIndex]=useState(0);
  const [source,setSource]=useState(0),[kind,setKind]=useState<PvtKind>('gain'),[error,setError]=useState(''),[pending,setPending]=useState(false);
- const [replay,setReplay]=useState<{batchId:string;run:Artifact;row:PvtRow}|null>(null),[reading,setReading]=useState(false);
+ const [replay,setReplay]=useState<{batchId:string;run:Artifact;row:PvtRow;metric?:string}|null>(null),[reading,setReading]=useState(false);
  const token=useRef(0),busy=useRef(false),evidence=useRef<HTMLDivElement>(null);
  const batches=managed.batches.filter(b=>b.kind==='pvt'),batch=batches.find(b=>b.id===selected)??batches[0];
  useEffect(()=>{token.current++;setReplay(null);setReading(false);return()=>{token.current++;};},[batch?.id]);
@@ -110,6 +116,13 @@ export default function WorkbenchPvt({graph,setup,cells,presets,cellId,paralleli
  const conditions=draft.corners.length*voltages.length*temperatures.length,fixtures=conditions*draft.benches.length,count=fixtures*(draft.sampling?.count??1),maxJobs=draft.sampling?maxMismatchJobs:pvtMaxJobs;
  const sourceRules=chosenSource.setup.monteCarlo?.rules.filter(r=>r.scope==='local'&&r.parameter!=='variable');
  const rulesForNewBench=()=>sourceRules?.length?structuredClone(sourceRules):[localVtoRule()];
+ function updatePhysical(set:PhysicalSampleSet){setDraft(d=>({...d,physicalSamples:set,benches:d.benches.map(b=>({...b,physicalMapping:suggestedPhysicalMapping(set,b.graph,b.physicalMapping)}))}));}
+ function sharedExample(){
+  const plan=foldedPvtPlan(),set=newPhysicalSampleSet(plan.benches[0].graph);
+  plan.name='折叠运放 · 同物理样本增益/噪声/失调';plan.corners=['TT','SS'];plan.voltages=[3.3];plan.temperatures=[27];plan.sampling={count:8,seed:7};plan.physicalSamples=set;
+  plan.benches=plan.benches.map(b=>({...b,physicalMapping:suggestedPhysicalMapping(set,b.graph),limits:b.kind==='gain'?{lower:'40',upper:''}:b.kind==='noise'?{lower:'',upper:'100'}:{lower:'-5',upper:'5'}}));
+  setDraft(draftExample(plan));setError('');
+ }
  function add(){
   try{
    const chosen=chosenSource,g=nominalGraph(chosen.graph,chosen.setup);
@@ -121,7 +134,7 @@ export default function WorkbenchPvt({graph,setup,cells,presets,cellId,paralleli
     if(!v||!a||(!out&&!calculations.length))throw Error('请启用分析并保存表达式或测量输出，并为图纸放置独立电源');
     const output=out??defaultOutput(nodes.at(-1)!);
     const bench:PvtBench={...basis,kind,mismatchRules:rulesForNewBench(),name:(chosen.setup.name+' · '+(out?.label??'表达式')).slice(0,80),graph:g,supply:v.id,calculations,configured:{analysis:structuredClone(a.analysis),output:structuredClone(output),order:'min'}};
-    setDraft(d=>({...d,benches:[...d.benches,bench]}));setError('');return;
+    setDraft(d=>({...d,benches:[...d.benches,{...bench,...(d.physicalSamples&&{physicalMapping:suggestedPhysicalMapping(d.physicalSamples,bench.graph)})}]}));setError('');return;
    }
    if(vs.length<2||!nodes.length)throw Error('该图纸需要独立电源、测试输入电压源和输出节点');
    const supply=vs.find(s=>s.id.toUpperCase()==='VDD')??vs[0],noise=chosen.setup.noise;
@@ -133,17 +146,17 @@ export default function WorkbenchPvt({graph,setup,cells,presets,cellId,paralleli
    if(kind==='noise'&&noise)Object.assign(bench,{source:noise.source,positive:noise.positive,negative:noise.negative,start:noise.start,stop:noise.stop,resolution:noise.points,kfN:noise.kfN,kfP:noise.kfP});
    const analysisKind=kind==='offset'?'dc':kind==='gain'?'ac':undefined;
    const calculations=chosen.setup.calculations?.filter(d=>d.analysis===analysisKind);
-   setDraft(d=>({...d,benches:[...d.benches,{...bench,calculations,mismatchRules:rulesForNewBench()}]}));setError('');
+   setDraft(d=>({...d,benches:[...d.benches,{...bench,calculations,mismatchRules:rulesForNewBench(),...(d.physicalSamples&&{physicalMapping:suggestedPhysicalMapping(d.physicalSamples,bench.graph)})}]}));setError('');
   }catch(e){setError((e as Error).message);}
  }
  async function action(fn:()=>Promise<unknown>){
   if(busy.current)return;busy.current=true;setPending(true);setError('');
   try{await fn();}catch(e){setError((e as Error).message);}finally{busy.current=false;setPending(false);}
  }
- async function inspect(row:PvtRow){
+ async function inspect(row:PvtRow,metric?:string){
   if(!batch||!row.runId)return;
   const request=++token.current;setReading(true);setReplay(null);setError('');
-  try{const run=await managed.run(batch.id,row.runId);if(request===token.current){setReplay({batchId:batch.id,run,row});requestAnimationFrame(()=>evidence.current?.scrollIntoView({block:'nearest'}));}}
+  try{const run=await managed.run(batch.id,row.runId);if(request===token.current){setReplay({batchId:batch.id,run,row,metric});requestAnimationFrame(()=>evidence.current?.scrollIntoView({block:'nearest'}));}}
   catch(e){if(request===token.current)setError((e as Error).message);}
   finally{if(request===token.current)setReading(false);}
  }
@@ -156,14 +169,16 @@ export default function WorkbenchPvt({graph,setup,cells,presets,cellId,paralleli
   <fieldset className="pvt-corners"><legend>工艺角 · NMOS / PMOS</legend>{corners.map(c=><label key={c}><input type="checkbox" checked={draft.corners.includes(c)} onChange={e=>setDraft({...draft,corners:corners.filter(corner=>corner===c?e.target.checked:draft.corners.includes(corner))})}/>{c}</label>)}</fieldset>
   <details><summary>{pvtModelVersion} · 模型与偏置约定</summary><p>教学 LEVEL=1 模型。相对图纸中的 KP 与 |VTO|，S 档分别乘 0.85 和增加 25 mV，F 档分别乘 1.15 和减去 25 mV。T 档使用图纸值。指定电源以矩阵电压作为直流供电，其余独立偏置保持各测试台的设定。</p>
   <p>折叠运放预设统一将输入管 M1 加宽 1%。高侧 VBP、VBPC 相对 VDD 保持固定压差，其余偏置以地为参考。失调保留 DC 差分输出唯一零点的符号。增益取扫频起点，噪声取指定频带内的输入参考 RMS。预设 KF 为 0，可在噪声测试台中调整。</p></details>
-  <label><input type="checkbox" checked={!!draft.sampling} onChange={e=>{const enabled=e.target.checked;setDraft(d=>({...d,sampling:enabled?{count:12,seed:7}:undefined,benches:d.benches.map(b=>enabled&&!b.mismatchRules?.length?{...b,mismatchRules:[localVtoRule()]}:b)}));}}/> 每个 PVT 条件运行失配蒙特卡洛</label>
+  <label><input type="checkbox" checked={!!draft.sampling} onChange={e=>{const enabled=e.target.checked;setDraft(d=>({...d,sampling:enabled?{count:12,seed:7}:undefined,physicalSamples:enabled?d.physicalSamples:undefined,benches:d.benches.map(b=>enabled&&!b.mismatchRules?.length?{...b,mismatchRules:[localVtoRule()]}:b)}));}}/> 每个 PVT 条件运行失配蒙特卡洛</label>
   {draft.sampling&&<><div className="pvt-fields"><label>每条件样本数<input type="number" min="2" max="1000" value={draft.sampling.count} onChange={e=>setDraft({...draft,sampling:{...draft.sampling!,count:Number(e.target.value)}})}/></label><label>失配种子<input type="number" min="0" max="4294967295" value={draft.sampling.seed} onChange={e=>setDraft({...draft,sampling:{...draft.sampling!,seed:Number(e.target.value)}})}/></label></div><p>先设定工艺角、VDD 和温度，再对选中的 MOS 实例独立抽样。同一测试台在各条件下复用同编号的标准化抽样，可配对比较。展开测试台可修改器件和失配幅度。</p></>}
-  <h4>参与矩阵的测试台</h4>{draft.benches.map((b,i)=><BenchFields key={i} mismatch={!!draft.sampling} bench={b} update={patch=>setDraft(d=>({...d,benches:d.benches.map((v,j)=>j===i?{...v,...patch}:v)}))} remove={()=>setDraft(d=>({...d,benches:d.benches.filter((_,j)=>j!==i)}))}/>)}
+  {draft.sampling&&<><label><input type="checkbox" checked={!!draft.physicalSamples} onChange={e=>{if(!e.target.checked){setDraft(d=>({...d,physicalSamples:undefined}));return;}try{updatePhysical(newPhysicalSampleSet(draft.benches[0].graph));setError('');}catch(e){setError((e as Error).message);}}}/> 跨测试台共用物理样本</label>{draft.physicalSamples&&<PhysicalSamplesEditor set={draft.physicalSamples} onChange={updatePhysical}/>}</>}
+  <h4>参与矩阵的测试台</h4>{draft.benches.map((b,i)=><BenchFields key={i} physical={draft.physicalSamples} mismatch={!!draft.sampling} bench={b} update={patch=>setDraft(d=>({...d,benches:d.benches.map((v,j)=>j===i?{...v,...patch}:v)}))} remove={()=>setDraft(d=>({...d,benches:d.benches.filter((_,j)=>j!==i)}))}/>)}
   <div className="pvt-fields"><label>图纸与配置<select value={source} onChange={e=>{setSource(Number(e.target.value));setOutputIndex(0);setAnalysisIndex(0);}}>{sources.map((s,i)=><option key={i} value={i}>{s.title}</option>)}</select></label>
   <label>测试类型<select value={kind} onChange={e=>setKind(e.target.value as PvtKind)}>{kindNames.map(k=><option key={k} value={k}>{pvtMetrics[k].name}</option>)}</select></label>
   {kind==='configured'&&<><label>启用的分析<select value={analysisIndex} onChange={e=>setAnalysisIndex(Number(e.target.value))}>{activeAnalyses.map((a,i)=><option key={i} value={i}>{a.analysis.kind.toUpperCase()}</option>)}</select></label>
    <small>同时验收该分析的 {chosenSource.setup.calculations?.filter(d=>d.analysis===activeAnalyses[analysisIndex]?.analysis.kind).length??0} 个已保存表达式</small><label>启用的测量<select value={outputIndex} onChange={e=>setOutputIndex(Number(e.target.value))}>{activeOutputs.map((o,i)=><option key={i} value={i}>{o.label}</option>)}</select></label></>}
   <button disabled={draft.benches.length>=8} onClick={add}>加入测试台</button><button onClick={()=>{setDraft(draftExample());setError('');}}>载入折叠运放示例</button><button onClick={()=>{setDraft(draftExample(calculatorPvtExample()));setError('');}}>载入 SRAM 与积分器表达式矩阵</button><button onClick={()=>{setDraft(draftExample(mismatchPvtExample()));setError('');}}>载入 SRAM 与积分器 PVT × 失配示例</button><button onClick={()=>{setDraft(draftExample(mismatchPvtExample(4)));setError('');}}>四样本初筛 · SRAM 与积分器</button></div>
+  <button onClick={sharedExample}>载入共享物理样本 · 折叠运放三指标</button>
   <p>{conditions} 个条件 × {draft.benches.length} 个测试台{draft.sampling?' × '+draft.sampling.count+' 个样本':''} = <strong>{count} 次求解</strong> · 并行 {parallelism} · 每批上限 {maxJobs}</p>
   {!valid&&<p role="alert">电压和温度请分别输入互异数值，以逗号或空格分隔。电压范围 0–100 V，温度 −55 至 150 °C。</p>}
   <button className="sch-run" disabled={pending||!valid||!count||fixtures>pvtMaxJobs||count>maxJobs||!!draft.sampling&&(!Number.isInteger(draft.sampling.count)||draft.sampling.count<2||draft.sampling.count>1000||!Number.isInteger(draft.sampling.seed)||draft.sampling.seed<0||draft.sampling.seed>0xffffffff)} onClick={()=>void action(async()=>{const b=await managed.startPvt({...draft,voltages,temperatures},parallelism);onSelect(b.id);})}>运行 PVT 矩阵</button>
@@ -171,7 +186,8 @@ export default function WorkbenchPvt({graph,setup,cells,presets,cellId,paralleli
   {batch&&<section className="pvt-results"><h4>按条件对比</h4><label>归档矩阵<select value={batch.id} onChange={e=>onSelect(e.target.value)}>{batches.map(b=><option key={b.id} value={b.id}>{b.name} · {new Date(b.at).toLocaleString()}</option>)}</select></label>
    <WorkbenchBatchActions batch={batch} disabled={pending} failed={batch.failed} unfinished={batch.unfinished} onStop={()=>void action(()=>managed.stop(batch.id))} onRetry={mode=>void action(()=>managed.retryPvt(batch.id,mode,parallelism))}/>
    <p>{batch.report.modelVersion} · 已获得有效指标 {batch.report.rows.filter(r=>r.state==='done').length}/{batch.total} 项。{batch.report.sampling?'样本编号、种子和参数随原始运行归档。':'各测试台按有效点独立选取最差条件。'}</p>
-   {batch.report.sampling?<PvtMismatchResults key={batch.id} report={batch.report} canAppend={!pending&&!batch.unfinished&&batch.state!=='running'&&batch.state!=='stopping'} append={targets=>managed.appendPvt(batch.id,targets,parallelism)} read={id=>managed.run(batch.id,id)} primary={(run,row,close)=><Evidence run={run} test={batch.report.tests[row.bench]} model={batch.report.modelVersion} row={row} close={close}/>}/>:<>
+   {batch.report.sampling?<><PhysicalJointResults key={batch.id} report={batch.report} inspect={(r,m)=>void inspect(r,m)}/><PvtMismatchResults key={batch.id} report={batch.report} canAppend={!pending&&!batch.unfinished&&batch.state!=='running'&&batch.state!=='stopping'} append={targets=>managed.appendPvt(batch.id,targets,parallelism)} read={id=>managed.run(batch.id,id)} primary={(run,row,close)=><Evidence run={run} test={batch.report.tests[row.bench]} model={batch.report.modelVersion} row={row} close={close}/>}/>
+   {batch.report.physicalSamples&&<div ref={evidence}>{reading&&<p role="status">正在读取该物理样本…</p>}{replay?.batchId===batch.id&&<Evidence key={replay.run.id} metric={replay.metric} run={replay.run} test={batch.report.tests[replay.row.bench]} model={batch.report.modelVersion} row={replay.row} close={()=>setReplay(null)}/>}</div>}</>:<>
    {batch.report.tests.map((test,i)=>test.calculations?.length?<BatchCalculationResults key={batch.id+'/'+i} title={test.name+' · 表达式验收'} definitions={test.calculations} points={d=>batch.report.rows.filter(r=>r.bench===i).map(r=>{const c=batch.report.conditions[r.condition];return {verdict:expressionVerdict(test.calculations??[],r.calculations),label:c.corner+' · '+c.voltage+' V · '+c.temperature+' °C',runId:r.runId,metric:r.calculations?.find(m=>m.id===d.id),state:states[r.state]};})} hasRun={id=>batch.runIds.includes(id)} read={id=>managed.run(batch.id,id)}/>:null)}
    <MatrixResults report={batch.report} inspect={r=>void inspect(r)}/>
    <div ref={evidence}>{reading&&<p role="status">正在读取该条件的求解记录…</p>}{replay?.batchId===batch.id&&<Evidence key={replay.run.id} run={replay.run} test={batch.report.tests[replay.row.bench]} model={batch.report.modelVersion} row={replay.row} close={()=>setReplay(null)}/>}</div></>}</section>}

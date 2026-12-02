@@ -187,3 +187,9 @@
  .sch-app .sch-toolbar .sch-view-tools button{font-size:11px;min-height:28px;padding:3px 6px}
  .sch-app[data-pane=editor] .sch-canvas{height:clamp(270px,52svh,510px)}
 }
+
+.sch-selection-actions{display:flex;flex-wrap:wrap;gap:5px;padding:6px 10px;border-bottom:1px solid var(--sch-border)}
+.sch-selection-actions button{font-size:12px;padding:4px 7px;min-height:28px}
+.wb-resource-panel{margin-bottom:10px}.wb-resource-values{display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:7px 14px;margin:12px 0}.wb-resource-values dt{color:var(--muted)}.wb-resource-values dd{margin:0;overflow-wrap:anywhere}
+
+.sch-canvas-stage{position:relative;min-width:0}.sch-canvas-stage>.sch-selection-actions{position:absolute;bottom:8px;left:8px;right:8px;z-index:5;width:fit-content;max-width:calc(100% - 16px);background:#16292fee;border:1px solid var(--sch-border);box-shadow:0 3px 12px #0005}

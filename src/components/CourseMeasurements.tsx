@@ -5,24 +5,29 @@ import { measureLabels } from '../workbenchExperiment';
 import { courseModelSignals,archivedCourseSignalSets } from '../courseSignals';
 import { courseMeasurement } from '../courseMeasurement';
 import { courseOutput,defaultCourseMeasurementSettings,validateCourseMeasurementSettings } from '../courseMeasurementSettings';
-import { flushArchive,readResultArchive } from '../resultArchive';
+import { flushArchive,readResultArchive,setSimulationArchivePinned } from '../resultArchive';
 import type { SimulationArchive } from '../resultArchive';
-import { useStoredSessionState } from '../useSessionState';
+import { useSessionState,useStoredSessionState } from '../useSessionState';
 import { WorkbenchTimingEditor } from './WorkbenchTimingEditor';
 import { SignalSpectrum } from './SignalSpectrum';
 import { Plot } from './Plot';
-import { download } from '../storage';
+import { download,readStored } from '../storage';
 import { formatMosValue as fmt } from '../schematicMos';
 import { parseEngineering } from '../schematic';
 import { initialTimingTarget } from './WorkbenchTimingEditor';
 import CourseValidationPresets from './CourseValidationPresets';
 import type { SpiceConnection } from '../spiceConnection';
+import { validateCircuitResult } from '../workbenchHistoryModel';
+import { acquisitionEvidenceDefaults,acquisitionEvidenceKey,validateAcquisitionEvidence,persistAcquisitionEvidence } from '../acquisitionEvidence';
+import { courseHref } from '../coursePages';
 import '../course-measurements.css';
 
 export default function CourseMeasurements({lesson,params,connection}:{lesson:LessonId;params:Params;connection:SpiceConnection}) {
  const [archives,setArchives]=useState<SimulationArchive[]>([]),[failure,setFailure]=useState('');
  const [stored,setStored]=useStoredSessionState('course-measurements','course-measurements-'+lesson,defaultCourseMeasurementSettings,validateCourseMeasurementSettings);
  const [zoom,setZoom]=useState(false);
+ const [budgetEvidence,setEvidence]=useSessionState('@acquisition-evidence',()=>readStored(acquisitionEvidenceKey,acquisitionEvidenceDefaults,validateAcquisitionEvidence));
+ const [noiseSource,setNoiseSource]=useState(''),[transferMessage,setTransferMessage]=useState('');
  useEffect(()=>{
   let active=true;
   const load=()=>void flushArchive().then(readResultArchive).then(rows=>{if(active){setArchives(rows);setFailure('');}}).catch(()=>{if(active)setFailure('仿真存档未能读取，当前可继续测量模型数据。');});
@@ -31,6 +36,14 @@ export default function CourseMeasurements({lesson,params,connection}:{lesson:Le
  },[lesson]);
  const model=useMemo(()=>({...courseModelSignals(lesson,params),params}),[lesson,params]);
  const datasets=useMemo(()=>[model,...archives.flatMap(a=>archivedCourseSignalSets(lesson,a))],[model,archives,lesson]);
+ const noiseSources=useMemo(()=>archives.flatMap(entry=>{
+  if(entry.endpoint!=='/api/folded-performance'&&entry.endpoint!=='/api/schematic-noise')return [];
+  try{
+   const circuit=validateCircuitResult(entry.endpoint==='/api/folded-performance'?entry.result.circuit:entry.result);
+   return circuit.noise?.inputUnit==='V'&&circuit.noise.inputRms!==null?[{entry,circuit}]:[];
+  }catch{return [];}
+ }),[archives]);
+ const selectedNoise=noiseSources.find(source=>source.entry.id===(noiseSource||budgetEvidence.noise?.sourceArchiveId))??noiseSources[0];
  const data=datasets.find(s=>s.id===stored.source)||model;
  const spec=stored.source===data.id?stored.spec:courseOutput(data);
  const referenceMatches=spec.positive===data.positive&&(spec.negative||'0')===(data.negative||'0');
@@ -54,10 +67,25 @@ export default function CourseMeasurements({lesson,params,connection}:{lesson:Le
  const windowUnit=output.xUnit;
  const timeMeasures=['rise','settling','settlingTarget','endError'];
  function inspect(source:string,spec:OutputSpec){setStored({version:1,source,spec});setZoom(true);}
+ async function transferNoise(){
+  if(!selectedNoise)return;
+  const {entry,circuit}=selectedNoise,noise=circuit.noise!;
+  try {setEvidence(persistAcquisitionEvidence({...budgetEvidence,useNoise:false,noise:{id:entry.id+':input-noise',kind:'noise',lesson:'folded',title:'输入参考积分噪声',at:entry.at,sourceArchiveId:entry.id,
+   href:courseHref('folded','lab','measurements'),valueV:noise.inputRms!,unit:'V',provenance:circuit.provenance,
+   conditions:`NOISE 输入参考源 ${noise.config.source}；积分频带 ${noise.config.start}–${noise.config.stop} Hz。此项是小信号输入参考 RMS，映射为联合预算的输入噪声，需核对带宽与偏置。`}}));}
+  catch(error){setTransferMessage((error as Error).message);return;}
+  try{await setSimulationArchivePinned(entry.id,true);setTransferMessage('已保存输入噪声来源，并固定原始 NOISE 档案。');}
+  catch(error){setTransferMessage('已保存输入噪声来源；原始 NOISE 档案未能固定：'+(error as Error).message+'。请另行导出。');}
+ }
  return <section className="panel course-measurements" aria-label="课程测量窗口与参考目标">
   <CourseValidationPresets key={lesson} lesson={lesson} params={params} connection={connection} archives={archives}
    onResult={(entry,spec)=>{setArchives(prior=>[entry,...prior.filter(a=>a.id!==entry.id)]);inspect(entry.id,spec);}}
    onInspect={(source,spec)=>{inspect(source,spec);document.querySelector('.course-window')?.scrollIntoView({behavior:'smooth',block:'start'});}}/>
+  {['folded','noise'].includes(lesson)&&<section className="acquisition-evidence" aria-label="实测噪声与联合预算"><h3>将输入噪声带入联合预算</h3>
+   {selectedNoise?<><label>NOISE 原始存档<select aria-label="联合预算噪声来源" value={selectedNoise.entry.id} onChange={e=>setNoiseSource(e.target.value)}>{noiseSources.map(({entry})=><option key={entry.id} value={entry.id}>{entry.endpoint} · {new Date(entry.at).toLocaleString('zh-CN')}</option>)}</select></label>
+    <p>输入参考积分噪声 {fmt(selectedNoise.circuit.noise!.inputRms,'V')}；请在联合项目中核对频带、参考端和偏置，再选择采用。</p><button onClick={()=>void transferNoise()}>保存此输入噪声到联合预算</button></>:<p>先运行课程 05 的“噪声与预算”NOISE，随后在这里选择保存的输入参考噪声。</p>}
+   {transferMessage&&<p role="status">{transferMessage} <a href={courseHref(lesson,'lab','acquisition')}>打开联合采集预算</a></p>}
+  </section>}
   <h3>选择数据与测量</h3>
   <div className="course-measure-grid">
    <label>数据源<select aria-label="课程测量数据源" value={data.id} onChange={e=>{const next=datasets.find(s=>s.id===e.target.value)!;setStored({version:1,source:next.id,spec:courseOutput(next)});setZoom(false);}}>

@@ -6,7 +6,7 @@ import { simulate } from '../server/spice.ts';
 import { simulateDigital } from '../server/digitalSpice.ts';
 import { simulateFoldedPerformance } from '../server/foldedPerformanceSpice.ts';
 import { simulateContinuousSampling } from '../server/samplingContinuousSpice.ts';
-import { courseValidationChecks,evaluateCourseValidation,validateCourseValidationReport } from '../src/courseValidation.ts';
+import { coursePresets,courseValidationChecks,evaluateCourseValidation,validateCourseValidationReport } from '../src/courseValidation.ts';
 import type { CourseValidationRequest } from '../src/courseValidation.ts';
 import { archivedCourseSignalSets } from '../src/courseSignals.ts';
 import { computeOutput } from '../src/workbenchWaveforms.ts';
@@ -47,7 +47,7 @@ test('SC phase-end references separate virtual-ground and charge-step errors; 12
  const strict=evaluateCourseValidation(report.data,courseValidationChecks(request,report.data,circuit));
  assert.equal(strict.status,'fail');assert.ok(strict.checks.every(c=>c.status==='fail'));
  assert.equal(report.checks[0].spec.target!.value,'0');
- const corrupted={...report,status:'pass',checks:strict.checks,request};
+ const corrupted={...report,status:'pass',checks:strict.checks,request,preset:coursePresets.sampling.find(p=>p.id===request.presetId)!};
  assert.equal(validateCourseValidationReport(corrupted).status,'fail');
 });
 test('remaining real fixtures produce complete, bounded verdicts, with independent opamp DC targets',async()=>{

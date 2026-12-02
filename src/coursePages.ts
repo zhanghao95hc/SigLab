@@ -6,7 +6,8 @@ export const courseTabs = [
  { id:'challenge',title:'设计挑战' },{ id:'references',title:'参考阅读' },
 ] as const;
 export type CourseTab = typeof courseTabs[number]['id'];
-export type CoursePage = { id:string; title:string; description:string; controls?:boolean };
+export type LearningTier='basic'|'validation'|'extension';
+export type CoursePage = { id:string; title:string; description:string; controls?:boolean; tier?:LearningTier; prerequisite?:string; expected?:string; minutes?:number };
 export type CourseLocation = { lesson:LessonId; tab:CourseTab; page:string };
 const page = (id:string,title:string,description:string,controls?:boolean):CoursePage => ({id,title,description,controls});
 const concepts=page('concepts','概念导读','先弄清这一章研究什么，以及它在信号链中的作用。');
@@ -76,9 +77,32 @@ const specialLabs:Partial<Record<LessonId,CoursePage[]>>={
   page('spice','数字门管级 SPICE','测量 CMOS 逻辑门的传播延迟、功耗和数值精度。',true),
  ],
 };
+export const learningTierLabels:Record<LearningTier,string>={basic:'基础路线',validation:'验证路线',extension:'扩展实验'};
+export const courseLearningPaths:Record<LessonId,{prerequisite:string;basic:string[];validation:string[]}>= {
+ intro:{prerequisite:'电阻、电容和一阶阶跃响应',basic:['core','explore'],validation:['spice','measurements']},
+ device:{prerequisite:'MOS 端子、过驱动电压和饱和条件',basic:['core','explore'],validation:['measurements','scan']},
+ mos:{prerequisite:'MOS 直流工作点与 gm、gds',basic:['core','explore'],validation:['spice','measurements']},
+ bias:{prerequisite:'MOS 电流镜与差分输入的含义',basic:['core','explore','startup'],validation:['measurements','scan']},
+ folded:{prerequisite:'电流镜、差分对和饱和余量',basic:['core','bias-budget','bias-generator','spice'],validation:['performance-ac','performance-offset','performance-noise','performance-transient','measurements']},
+ opamp:{prerequisite:'开环增益、负反馈与极点',basic:['core','comparison','spice'],validation:['fair-power','measurements','mos-sweep']},
+ noise:{prerequisite:'功率、均方根与频谱',basic:['core','explore'],validation:['measurements','scan']},
+ sampling:{prerequisite:'RC 建立、采样保持与电荷守恒',basic:['core','explore','sc-cmfb'],validation:['continuous','spice','measurements']},
+ comparator:{prerequisite:'差分输入、失调和正反馈',basic:['core','explore'],validation:['measurements','scan']},
+ dac:{prerequisite:'二进制权重、电容分压与量化',basic:['core','codes','explore'],validation:['measurements','scan']},
+ sar:{prerequisite:'采样保持、比较器和二进制 DAC',basic:['core','explore','spice'],validation:['measurements','scan']},
+ architectures:{prerequisite:'量化误差、SAR 转换与 FFT',basic:['core','architecture-table','shaping'],validation:['measurements','scan']},
+ delta:{prerequisite:'离散时间积分器与量化反馈',basic:['core','explore','budget'],validation:['measurements','scan']},
+ sram:{prerequisite:'CMOS 反相器、双稳态和位线电容',basic:['operations','core','peripherals','column'],validation:['spice','snm','variation','measurements']},
+ digital:{prerequisite:'CMOS 反相器、逻辑电平和时钟',basic:['core','timing','controller'],validation:['spice','measurements']},
+};
+function withLearningPath(lesson:LessonId,p:CoursePage):CoursePage {
+ const path=courseLearningPaths[lesson];
+ const tier:LearningTier=path.basic.includes(p.id)?'basic':path.validation.includes(p.id)?'validation':'extension';
+ return {...p,tier,prerequisite:tier==='basic'?path.prerequisite:'先完成本章基础路线，并保留一组基准结果。',expected:p.description,minutes:tier==='basic'?10:tier==='validation'?15:20};
+}
 export function coursePages(lesson:LessonId,tab:CourseTab):CoursePage[]{
  if(tab==='principles'){const topic=principles[lesson];return [concepts,figures,model,...(topic?[topic]:[]),derivation,selfTest];}
- if(tab==='lab')return [overview,core,explore,...(specialLabs[lesson]??[]),page('measurements','一键验收与测量','运行预设实验自动对照目标，查看测量窗口、波形与频谱。'),scan,method,acquisition];
+ if(tab==='lab')return [overview,core,explore,...(specialLabs[lesson]??[]),page('measurements','一键验收与测量','运行预设实验自动对照目标，查看测量窗口、波形与频谱。'),scan,method,acquisition].map(p=>p.id==='overview'?p:withLearningPath(lesson,p));
  return [tab==='challenge'?page('main','设计挑战','核对规格与设计取舍。',true):page('main','参考阅读','沿着教材与原始论文深入。')];
 }
 export function courseLocation(lesson:LessonId,tab:CourseTab='principles',id?:string):CourseLocation{

@@ -1,7 +1,8 @@
+import { memo } from 'react';
 import type { ReactNode } from 'react';
 import { localPins,symbolSize } from '../schematic';
 import type { Device } from '../schematic';
-export function DeviceSymbol({device:d}:{device:Device}){
+export const DeviceSymbol=memo(function DeviceSymbol({device:d}:{device:Device}){
  const upright=(x:number)=>d.mirror?`translate(${2*x} 0) scale(-1 1)`:undefined;
  let shape:ReactNode;
  if(d.kind==='X'){
@@ -18,7 +19,7 @@ export function DeviceSymbol({device:d}:{device:Device}){
  else if(d.kind==='NMOS'||d.kind==='PMOS')shape=<><path d="M0-40V-20H-8V20H0V40M-18-23V23M-40 0H-18M-8 0H40"/>{d.kind==='PMOS'&&<circle cx="-25" r="5" className="sch-pin-fill"/>}<path d={d.kind==='NMOS'?'M12-5L3 0 12 5':'M3-5L12 0 3 5'}/></>;
  else shape=<><path d="M0-40V-24M0 24V40"/><circle r="24"/>{d.kind==='V'?<path d="M-6-8H6M0-14V-2M-6 10H6"/>:<path d="M0-14V14M-6 5L0 14 6 5"/>}</>;
  return <g transform={`rotate(${d.rotation}) scale(${d.mirror?-1:1} 1)`} className="sch-symbol">{shape}</g>;
-}
+});
 
 /** Kept horizontal when the MOS is rotated, as in schematic capture tools. W is per finger. */
 export function MosAnnotation({device:d}:{device:Device}){

@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import os
+import subprocess
 from pathlib import Path
 import plistlib
 import re
@@ -92,13 +94,29 @@ def app_icon():
     return struct.pack(">4sI", b"icns", 8 + sum(map(len, images))) + b"".join(images)
 
 
+def validate_inputs(inputs):
+    required = ["ngspice-COPYING", "go/LICENSE"]
+    for arch in ARCHES:
+        required.extend([f"launcher-{arch}", f"ngspice-{arch}", f"node-{arch}.tar.gz"])
+    missing = [name for name in required if not (inputs / name).is_file()]
+    if missing:
+        raise ValueError("Missing macOS packaging inputs: " + ", ".join(missing))
+
+
 def package(inputs):
+    validate_inputs(inputs)
+    checked = subprocess.run([os.environ.get("NODE_BINARY", "node"), str(ROOT / "scripts/build-manifest.mjs")],
+                             cwd=ROOT, capture_output=True, text=True)
+    if checked.returncode:
+        raise ValueError(checked.stderr.strip() or "Run npm run build before packaging")
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     build = (ROOT / "src/buildInfo.ts").read_text(encoding="utf-8")
     if f"courseVersion = '{version}'" not in build or not re.search(r"buildId = '[0-9a-f]{24}'", build):
         raise ValueError("Run npm run build before packaging")
 
     launchers, helpers, minimum = [], {}, 0
+    input_manifest = {"format": "signal-lab-release-inputs", "version": 1, "courseVersion": version,
+                      "buildId": re.search(r"buildId = '([0-9a-f]{24})'", build).group(1), "architectures": {}}
     for arch, (_, checksum) in ARCHES.items():
         launcher = (inputs / f"launcher-{arch}").read_bytes()
         cpu, subtype, launcher_minimum = macho(launcher, arch, "Launcher")
@@ -113,6 +131,14 @@ def package(inputs):
             node_license = archive.extractfile(f"{prefix}/LICENSE").read()
         minimum = max(minimum, launcher_minimum, macho(node, arch, "Node.js")[2], macho(spice, arch, "ngspice")[2])
         helpers[arch] = {"node": node, "ngspice": spice}
+        version_file = inputs / "ngspice-version.txt"
+        input_manifest["architectures"][arch] = {
+            "node": {"version": NODE_VERSION, "archiveSha256": checksum, "sha256": hashlib.sha256(node).hexdigest(),
+                     "license": "Node-LICENSE.txt"},
+            "ngspice": {"version": version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else None,
+                        "sha256": hashlib.sha256(spice).hexdigest(), "license": "ngspice-LICENSE.txt"},
+            "launcher": {"sha256": hashlib.sha256(launcher).hexdigest(), "license": "Go-LICENSE.txt"},
+        }
 
     minimum_os = f"{minimum >> 16}.{(minimum >> 8) & 255}.{minimum & 255}"
     plist = plistlib.dumps({
@@ -144,6 +170,8 @@ def package(inputs):
         write_entry(release, f"{CONTENTS}/Resources/Node-LICENSE.txt", node_license)
         write_entry(release, f"{CONTENTS}/Resources/ngspice-LICENSE.txt", (inputs / "ngspice-COPYING").read_bytes())
         write_entry(release, f"{CONTENTS}/Resources/Go-LICENSE.txt", (inputs / "go" / "LICENSE").read_bytes())
+        write_entry(release, f"{CONTENTS}/Resources/release-inputs.json",
+                    json.dumps(input_manifest, ensure_ascii=False, indent=2).encode("utf-8"))
         instructions = (macos / "使用说明.txt").read_text(encoding="utf-8").replace("__MINIMUM_MACOS__", minimum_os)
         write_entry(release, "使用说明.txt", instructions.encode("utf-8"))
     candidate.replace(target)

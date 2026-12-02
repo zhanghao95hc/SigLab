@@ -1,3 +1,4 @@
+import { validateSimulationProvenance, type SimulationProvenance } from './simulationProvenance.ts';
 import { gaussian, rng, validateParams } from './models.ts';
 import type { Params } from './models.ts';
 
@@ -56,8 +57,9 @@ export type VariationTrace = {
   vtc: number[][]; writeSweep: number[][]; transient: number[][];
   netlist: string; log: string;
 };
-export type VariationResult = { config: VariationConfig; params: Params; rows: VariationRow[]; trace?: VariationTrace; engine: 'ngspice'; planned?: number; cancelled?: boolean };
+export type VariationResult = { provenance?:SimulationProvenance; config: VariationConfig; params: Params; rows: VariationRow[]; trace?: VariationTrace; engine: 'ngspice'; planned?: number; cancelled?: boolean };
 export type VariationSnapshot = {
+  provenance?: SimulationProvenance;
   batch: Omit<VariationResult, 'trace'>;
   detail: { index: number; trace: VariationTrace } | null;
   buildId: string;
@@ -101,7 +103,8 @@ export function validateVariationSnapshot(raw: unknown): VariationSnapshot {
       table.every(row => Array.isArray(row) && row.length === columns && row.every(Number.isFinite));
     if (!validTable(trace.vtc,5,400) || !validTable(trace.writeSweep,5,400) || !validTable(trace.transient,19,1200)) return invalid();
   }
-  return { batch: { config, params, rows, engine:'ngspice', planned, cancelled }, detail: r.detail, buildId:r.buildId };
+  const provenance=r.provenance===undefined?r.batch.provenance:r.provenance;
+  return { ...(provenance===undefined?{}:{provenance:validateSimulationProvenance(provenance)}),batch: { ...(r.batch.provenance===undefined?{}:{provenance:validateSimulationProvenance(r.batch.provenance)}),config, params, rows, engine:'ngspice', planned, cancelled }, detail: r.detail, buildId:r.buildId };
 }
 
 export const sramVariationReferences = [

@@ -4,23 +4,51 @@ import { projectDefaults,projectFields,validateAcquisition,runAcquisition } from
 import { useSessionState,useStoredSessionState } from '../useSessionState';
 import { NumericParameter } from './NumericParameter';
 import { Plot } from './Plot';
-import { download } from '../storage';
+import { download,readStored,writeStored } from '../storage';
 import { LinkedPlots } from './LinkedPlots';
+import { acquisitionBudgetEvidence,acquisitionEvidenceDefaults,acquisitionEvidenceKey,validateAcquisitionEvidence,persistAcquisitionEvidence } from '../acquisitionEvidence';
+import type { AcquisitionEvidenceState } from '../acquisitionEvidence';
+import type { AcquisitionEvidence } from '../acquisitionEvidence';
+import { formatMosValue as fmt } from '../schematicMos';
 export function AcquisitionProject({lesson}:{lesson:LessonId}){
  return <section id="acquisition-project" className="panel joint-project" aria-label="联合采集项目"><ProjectBody lesson={lesson}/></section>;
 }
 function ProjectBody({lesson}:{lesson:LessonId}){
  const [c,setC]=useStoredSessionState('@acquisition-project','acquisition-project-v1',projectDefaults,validateAcquisition);
+ const [evidence,setEvidence]=useSessionState('@acquisition-evidence',()=>readStored(acquisitionEvidenceKey,acquisitionEvidenceDefaults,validateAcquisitionEvidence));
+ const [evidenceMessage,setEvidenceMessage]=useState('');
  const [group,setGroup]=useSessionState('acquisition-group',['noise','sampling'].includes(lesson)?0:['digital','sram'].includes(lesson)?2:1),[view,setView]=useSessionState('acquisition-view',0),[sample,setSample]=useSessionState('acquisition-sample',0);
  const m=useMemo(()=>runAcquisition(c),[c]),selected=m.samples[sample],steps=selected.steps;
  const [readPage,setReadPage]=useState(0), rowsPerPage=64;
  const lastPage=Math.max(0,Math.ceil(m.readout.length/rowsPerPage)-1);
  const currentPage=Math.min(readPage,lastPage), firstRow=currentPage*rowsPerPage;
  const patch=(key:keyof typeof c,value:number)=>setC(p=>({...p,[key]:value}));
+ const budget=acquisitionBudgetEvidence(evidence,c.bits,Math.exp(-m.acqNs/(c.ronKohm*c.capPf)),m.noiseV,m.thermalV);
+ function updateEvidence(next:AcquisitionEvidenceState){
+  try{setEvidence(persistAcquisitionEvidence(next));setEvidenceMessage('');}
+  catch(error){setEvidenceMessage((error as Error).message);}
+ }
+ function traceSource(source:AcquisitionEvidence){
+  if(source.spec&&!writeStored('course-measurements-'+source.lesson,{version:1,source:source.sourceArchiveId,spec:source.spec})){
+   setEvidenceMessage('无法保存原始测量窗口，尚未跳转。请释放浏览器存储空间后重试，或先导出联合配置中的来源快照。');return;
+  }
+  location.hash=source.href;location.reload();
+ }
  return <div className="joint-project-body"><h2>同一套配置，跨章节继续设计</h2><p>这是独立的 1 V 单端联合行为实验，修改会同步到其他章节的此项目；原有各章独立实验保留。1024 点相干输入，丢弃 512 点预热，固定种子，300 K。转换时钟、DAC 建立、参考恢复和比较器时限实际参与逐位计算。</p>
  <div className="button-row" role="group" aria-label="联合项目参数分组">{['采样与噪声','DAC 与判决','控制与缓存'].map((v,i)=><button key={v} aria-pressed={group===i} onClick={()=>setGroup(i)}>{v}</button>)}</div>
  <div className="deep-controls">{projectFields.filter(f=>f.group===group).map(f=><label key={f.key}>{f.label} / {f.unit}<NumericParameter label={'联合项目'+f.label} min={f.min} max={f.max} step={f.integer?1:'any'} integer={f.integer} value={c[f.key]} onValue={v=>{if(!f.integer||Number.isInteger(v))patch(f.key,v);}}/></label>)}</div>
  <div className="button-row"><button onClick={()=>setC({...projectDefaults})}>恢复联合项目默认值</button><button onClick={()=>setC({...projectDefaults,inputBin:533,aaPoleKHz:5})}>试试带外输入与滤波</button><button onClick={()=>setC({...projectDefaults,jitterPs:100000,inputBin:127})}>试试高频抖动</button><button onClick={()=>setC({...projectDefaults,dacTauNs:30,refChargeFc:100,comparatorTauNs:2})}>试试建立不足与未决</button><button onClick={()=>{setC({...projectDefaults,fsKHz:1000,clockMHz:25});setView(0);}}>试试转换期间错过采样</button><button onClick={()=>{setC({...projectDefaults,consumeKHz:20,bufferWords:32});setView(4);}}>试试缓存溢出</button></div>
+ <section className="acquisition-evidence" aria-label="联合采集实测预算"><h3>实测来源与误差预算</h3>
+ {evidenceMessage&&<p role="alert" className="notice">{evidenceMessage}</p>}
+ <p>1 V 满量程、{c.bits} bit 的半 LSB 为 {fmt(budget.halfLsb,'V')}。模型建立项采用 1 V 阶跃的 RC 残差；可选择已保存的管级相末误差直接核对预算。</p>
+ {(['settling','noise'] as const).map(kind=>{const source=evidence[kind],enabled=kind==='settling'?'useSettling':'useNoise';return <article key={kind}>
+  <label><input type="checkbox" disabled={!source} checked={evidence[enabled]} onChange={event=>updateEvidence({...evidence,[enabled]:event.target.checked})}/>{kind==='settling'?'采用实测相末误差':'采用实测输入噪声并与采样 kT/C 合成'}</label>
+  {source?<><p>{source.title} · {fmt(source.valueV,'V')} · {new Date(source.at).toLocaleString('zh-CN')}</p><p className="plot-note">适用条件 · {source.conditions}</p>
+   <details><summary>来源、窗口与版本快照</summary><pre>{JSON.stringify(source,null,2)}</pre></details><div className="button-row"><button onClick={()=>traceSource(source)}>追溯原始测量</button><button onClick={()=>updateEvidence({...evidence,[kind]:null,[enabled]:false})}>移除此来源</button></div></>:<p className="plot-note">{kind==='settling'?'在课程测量页运行 SC 积分器等阶跃实验，再点“带入联合预算”。':'在课程 05 运行 NOISE，再从课程测量页保存输入参考积分噪声。'}</p>}
+ </article>;})}
+ <div className="metrics"><div><span>{budget.settlingSource}</span><strong>{fmt(budget.settlingV,'V')} · {budget.settlingPass?'半 LSB 预算内':'超出半 LSB'}</strong></div><div><span>{budget.noiseSource}</span><strong>{fmt(budget.inputNoiseV,'V')} RMS / {budget.randomNoiseLsb.toFixed(3)} LSB</strong></div></div>
+ {(evidence.useSettling||evidence.useNoise)&&<p className="plot-note">实测值用于此处预算比较，逐拍码流仍按联合行为模型的 RC、噪声和时钟配置计算。带入前需核对源电路的输入幅度、负载、偏置、测量窗口及噪声频带；相末误差作为独立残差保存。</p>}
+ </section>
  <div className="metrics"><div><span>输入 / 折返频率</span><strong>{(m.fin/1000).toFixed(3)} / {(m.aliasHz/1000).toFixed(3)} kHz</strong></div><div><span>ADC 码流 SNDR / ENOB</span><strong>{m.sndr===null?'未确认':m.sndr.toFixed(2)+' dB / '+m.enob?.toFixed(2)+' bit'}</strong></div><div><span>控制器忙 / 判决未决</span><strong>{m.busy} / {m.unresolved}</strong></div><div><span>缓存写入 / 丢弃</span><strong>{m.written} / {m.overflows}</strong></div></div>
  <p className="notice">单个采样保持电容。采集 {m.acqNs.toFixed(1)} ns＋转换 {m.conversionNs.toFixed(1)} ns，触发周期 {m.periodNs.toFixed(1)} ns。转换期间若再次触发，电容保持前一值，该拍没有 ADC 码。每位 SETTLE / COMPARE 各一拍。带外 RC 衰减 {20*Math.log10(m.filterGain)<-100?'<−100':(20*Math.log10(m.filterGain)).toFixed(2)} dB。</p>
  <div className="button-row" role="group" aria-label="联合项目观察视图">{['采样与码序列','ADC 码流频谱','逐位误差追踪','缓存传输','缓存读出'].map((v,i)=><button key={v} aria-pressed={view===i} onClick={()=>setView(i)}>{v}</button>)}</div>
@@ -34,6 +62,6 @@ function ProjectBody({lesson}:{lesson:LessonId}){
    {m.readout.length>0?<><div className="button-row" aria-label="缓存读出分页" role="group"><button disabled={currentPage===0} onClick={()=>setReadPage(currentPage-1)}>上一页</button><span>{firstRow+1}–{Math.min(firstRow+rowsPerPage,m.readout.length)} / {m.readout.length} 字</span><button disabled={currentPage===lastPage} onClick={()=>setReadPage(currentPage+1)}>下一页</button></div>
    <div className="table-scroll joint-readout"><table aria-label="缓存读出记录"><thead><tr><th>读出时刻 / μs</th><th>原采样序号</th><th>ADC 码</th><th>与上一读出的源序号间隔</th></tr></thead><tbody>{m.readout.slice(firstRow,firstRow+rowsPerPage).map((word,i)=>{const previous=m.readout[firstRow+i-1], gap=previous?word.sample-previous.sample:null;return <tr key={word.tick}><td>{word.timeUs.toFixed(3)}</td><td>{word.sample}</td><td>{word.code}</td><td>{gap??'—'}{gap!==null&&gap>1?' · 有缺口':''}</td></tr>;})}</tbody></table></div></>:<p>观察窗内没有读出字。</p>}</details></>}</LinkedPlots>
  <details><summary>方程、统计口径与实现边界</summary><p>采集采用冻结输入的一阶 RC 递推；输入抗混叠 RC 按稳态正弦幅相计算，抖动直接扰动采样时刻。附加输入噪声按冻结输入递推；热噪声每拍注入方差 (kT/C)·(1−α²)，并保留上一拍 α 倍记忆，使平衡态方差保持 kT/C。初始噪声从该平衡分布取样。抖动小误差参考 SNR≈−20log10(2πfinσt)，当前 {m.jitterLimit===null?'无抖动项':m.jitterLimit.toFixed(2)+' dB'}，只描述这一项。</p><p>每次试探按 ΔQ/Cref 抽取参考电荷，再按 RrefCref 恢复；它是等量抽取的行为源，没有模拟完整 CDAC 开关。DAC 是向目标电压的一阶建立，比较器按 τ·ln(0.5V/|残差|) 估算再生时限，未模拟实际亚稳态概率。FFT 使用完整有效等间隔码流、矩形窗和已知相干频点，SNDR 包含基波外全部功率。采集带宽、抖动和量化可能改变基波幅度，ENOB 未做输入回退修正。</p><p>缓存由转换完成事件和独立读时钟驱动，同刻先读后写。只有读出时钟连续且源序号完整时才做读出端 FFT；这是行为级队列，未模拟真实 SRAM 列或跨时钟域同步。器件级工作点与联合项目的行为误差分别验证。</p><a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-007.pdf" target="_blank" rel="noreferrer">ADI MT-007 · 采样抖动</a></details>
- <button onClick={()=>download('acquisition-project.json',JSON.stringify(m,null,2),'application/json')}>导出联合配置、逐样本数据与频谱</button>
+ <button onClick={()=>download('acquisition-project.json',JSON.stringify({...m,evidence,budget},null,2),'application/json')}>导出联合配置、逐样本数据与频谱</button>
  </div>;
 }

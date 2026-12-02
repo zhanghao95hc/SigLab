@@ -5,8 +5,10 @@ import { useSessionScope } from '../useSessionState';
 import { lessonIds } from '../courseSchema';
 import type { LessonId } from '../models';
 import { courseHref } from '../coursePages';
+import type { SimulationProvenance } from '../simulationProvenance';
+import { SimulationProvenanceDetails } from './SimulationProvenanceDetails';
 
-export function SpiceLog({ lesson, log, at, busy, failed, stale }: { lesson: string; log: string | null; at: string; busy: boolean; failed: boolean; stale: boolean }) {
+export function SpiceLog({ lesson, log, at, busy, failed, stale, provenance }: { lesson: string; log: string | null; at: string; busy: boolean; failed: boolean; stale: boolean; provenance?: SimulationProvenance }) {
   const scope=useSessionScope();
   const [message, setMessage] = useState('');
   if (!busy && log === null && !failed) return null;
@@ -21,6 +23,7 @@ export function SpiceLog({ lesson, log, at, busy, failed, stale }: { lesson: str
     </div></div>
     <p className="spice-log-meta">{busy ? '正在运行，结束后打印标准输出和错误输出。' : `${failed ? '执行失败' : '运行完成'}${stale ? ' · 对应上次运行参数' : ''} · `}{!busy && <time dateTime={at}>{new Date(at).toLocaleString('zh-CN', { hour12: false })}</time>}</p>
     {!busy&&!failed&&log&&lessonIds.includes(scope as LessonId)&&<a href={courseHref(scope as LessonId,'lab','measurements')}>打开本章测量窗口与频谱</a>}
+    {!busy && <SimulationProvenanceDetails provenance={provenance}/>}
     <pre tabIndex={0} aria-label="ngspice 日志输出">{busy ? '正在运行 ngspice…' : log || (failed ? '此次请求未返回引擎日志，请查看上方错误提示。' : '引擎没有输出日志。')}</pre>
     {message && <p className="spice-log-message" role="status">{message}</p>}
   </section>;

@@ -42,7 +42,7 @@ export function evaluateCalculation(result:CircuitResult,definition:CalcDefiniti
   }else if(d.metric==='endError'){
    let target=parseEngineering(d.level);
    if(d.reference==='sc-step'){
-    const samples=measureScIntegrator(result);
+    const samples=measureScIntegrator(result,d.scRoles);
     const k=samples.findIndex(s=>Math.abs(s.time-win.stop)<=Math.max(1e-18,Math.abs(win.stop)*1e-10));
     if(k<1||wave.unit!=='V')throw Error('步进参考需要完整的前一周期和当前 φ2 相末的输出电压。');
     target=samples[k-1].output+samples[k].ideal;

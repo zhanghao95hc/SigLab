@@ -13,6 +13,9 @@ import type { CircuitResult } from './schematic.ts';
 import { defaultPerformanceConfig } from './foldedPerformance.ts';
 import { validateCourseMeasurementSettings } from './courseMeasurementSettings.ts';
 import type { SimulationEndpoint } from './simulationRequest.ts';
+import { simulationProtocols,validateSimulationProvenance } from './simulationProvenance.ts';
+import type { SimulationProvenance } from './simulationProvenance.ts';
+import { parseEngineering } from './schematic.ts';
 
 export const courseValidationVersion=1;
 export type CoursePreset={id:string;title:string;engine:'ngspice'|'behavioral';description:string;criterion:string;limitations:string};
@@ -43,7 +46,7 @@ export const coursePresets:Record<LessonId,CoursePreset[]>={
 export type CourseValidationRequest={lesson:LessonId;presetId:string;paramsMode:'nominal'|'current';params:Params};
 export type CourseValidationCheck={id:string;title:string;explanation:string;spec:OutputSpec;unavailableReason?:string};
 export type CourseValidationReading=CourseValidationCheck&{metric:ReturnType<typeof courseMeasurement>['metric'];window?:ReturnType<typeof courseMeasurement>['window'];status:'pass'|'fail'|'unavailable';xUnit:string};
-export type CourseValidationReport={version:1;id:string;at:string;request:CourseValidationRequest;preset:CoursePreset;data:CourseSignals;sampledData?:CourseSignals;checks:CourseValidationReading[];status:'pass'|'fail'|'unavailable';engine:string;netlist:string;log:string};
+export type CourseValidationReport={version:1;id:string;at:string;request:CourseValidationRequest;preset:CoursePreset;data:CourseSignals;sampledData?:CourseSignals;checks:CourseValidationReading[];status:'pass'|'fail'|'unavailable';engine:string;netlist:string;log:string;provenance?:SimulationProvenance};
 export function validateCourseValidationRequest(raw:unknown):CourseValidationRequest {
  const r=raw as CourseValidationRequest;
  if(!r||!lessonIds.includes(r.lesson)||!coursePresets[r.lesson].some(p=>p.id===r.presetId)||!['nominal','current'].includes(r.paramsMode))throw Error('课程验收预设无效');
@@ -157,7 +160,44 @@ export function evaluateCourseValidation(d:CourseSignals,checks:CourseValidation
  return {checks:readings,status:readings.some(c=>c.status==='fail')?'fail' as const:readings.length&&readings.every(c=>c.status==='pass')?'pass' as const:'unavailable' as const};
 }
 
-/** Archived verdicts are recomputed from raw vectors and saved test conditions. */
+function archivedParams(raw:unknown):Params {
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('历史课程参数无效');
+ const entries=Object.entries(raw);
+ if(!entries.length||entries.length>100||entries.some(([key,value])=>!key||key.length>100||typeof value!=='number'||!Number.isFinite(value)))throw Error('历史课程参数无效');
+ return Object.fromEntries(entries);
+}
+
+function archivedRequest(raw:unknown):CourseValidationRequest {
+ const request=raw as CourseValidationRequest;
+ if(!request||!lessonIds.includes(request.lesson)||typeof request.presetId!=='string'||!request.presetId||request.presetId.length>100||!['nominal','current'].includes(request.paramsMode))throw Error('历史课程验收请求无效');
+ // A historical nominal value is a saved condition, independent of today's defaults and slider bounds.
+ return {lesson:request.lesson,presetId:request.presetId,paramsMode:request.paramsMode,params:archivedParams(request.params)};
+}
+
+function archivedPreset(raw:unknown,id:string):CoursePreset {
+ const preset=raw as CoursePreset;
+ if(!preset||preset.id!==id||!['ngspice','behavioral'].includes(preset.engine)||
+  ['id','title','description','criterion','limitations'].some(key=>typeof preset[key as keyof CoursePreset]!=='string'||String(preset[key as keyof CoursePreset]).length>8000))throw Error('历史课程验收规格无效');
+ return {id:preset.id,title:preset.title,engine:preset.engine,description:preset.description,criterion:preset.criterion,limitations:preset.limitations};
+}
+
+function archivedReading(raw:CourseValidationReading,check:CourseValidationCheck):CourseValidationReading {
+ const metric=raw.metric,window=raw.window;
+ if(!metric||(metric.value!==null&&(typeof metric.value!=='number'||!Number.isFinite(metric.value)))||
+  typeof metric.unit!=='string'||metric.unit.length>40||typeof metric.message!=='string'||metric.message.length>8000||
+  typeof raw.xUnit!=='string'||raw.xUnit.length>40||!['pass','fail','unavailable'].includes(raw.status))throw Error('历史课程测量结果无效');
+ if(window&&(!Number.isFinite(window.start)||!Number.isFinite(window.stop)||window.start>=window.stop||
+  window.edge!==undefined&&!Number.isFinite(window.edge)||window.endEdge!==undefined&&!Number.isFinite(window.endEdge)))throw Error('历史课程测量窗口无效');
+ const lower=check.spec.lower.trim()?parseEngineering(check.spec.lower):null;
+ const upper=check.spec.upper.trim()?parseEngineering(check.spec.upper):null;
+ if(lower!==null&&upper!==null&&lower>upper)throw Error('历史课程目标下限大于上限');
+ const status=check.unavailableReason||metric.value===null?'unavailable':
+  lower===null&&upper===null?'unavailable':(lower===null||metric.value>=lower)&&(upper===null||metric.value<=upper)?'pass':'fail';
+ if(raw.status!==status)throw Error('历史课程判定与保存的测量值、目标不一致');
+ return {...check,metric:{value:metric.value,unit:metric.unit,message:metric.message},...(window?{window:{...window}}:{}),xUnit:raw.xUnit,status};
+}
+
+/** Validate saved conditions without reapplying the current defaults or replacing the original specification. */
 export function validateCourseValidationReport(raw:unknown):CourseValidationReport {
  const r=raw as CourseValidationReport,d=r?.data;
  if(r?.version!==1||typeof r.id!=='string'||r.id.length>100||!Number.isFinite(Date.parse(r.at))||
@@ -165,12 +205,23 @@ export function validateCourseValidationReport(raw:unknown):CourseValidationRepo
   new Set(d.nodes).size!==d.nodes.length||d.nodes.some(n=>typeof n!=='string'||!['V','A'].includes(d.units?.[n]))||
   !Array.isArray(d.rows)||d.rows.length<2||d.rows.length>1000000||d.rows.some((row,i)=>!Array.isArray(row)||row.length!==d.nodes.length+1||row.some(v=>!Number.isFinite(v))||(i>0&&row[0]<=d.rows[i-1][0]))||
   !Array.isArray(r.checks)||!r.checks.length||r.checks.length>80||typeof r.log!=='string'||typeof r.netlist!=='string')throw Error('课程验收快照无效');
- const request=validateCourseValidationRequest(r.request),preset=coursePresets[request.lesson].find(p=>p.id===request.presetId)!;
+ const request=archivedRequest(r.request),preset=archivedPreset(r.preset,request.presetId);
+ if(d.params!==undefined)archivedParams(d.params);
+ const provenance=r.provenance===undefined?undefined:validateSimulationProvenance(r.provenance);
+ const sameMeasurements=!provenance||provenance.measurementVersion===simulationProtocols.measurement;
+ const seen=new Set<string>();
  const checks=r.checks.map(c=>{
-  if(typeof c.id!=='string'||typeof c.title!=='string'||typeof c.explanation!=='string')throw Error('课程验收条件无效');
+  if(!c||typeof c.id!=='string'||!c.id||c.id.length>100||seen.has(c.id)||typeof c.title!=='string'||typeof c.explanation!=='string')throw Error('课程验收条件无效');
+  seen.add(c.id);
   const spec={...validateCourseMeasurementSettings({version:1,source:d.id,spec:c.spec}).spec,id:c.id};
   if(c.unavailableReason!==undefined&&typeof c.unavailableReason!=='string')throw Error('课程验收诊断无效');
   return {id:c.id,title:c.title,explanation:c.explanation,spec,...(c.unavailableReason?{unavailableReason:c.unavailableReason}:{})};
  });
- return {...r,request,preset,...evaluateCourseValidation(d,checks)};
+ let evaluated:ReturnType<typeof evaluateCourseValidation>;
+ if(sameMeasurements)evaluated=evaluateCourseValidation(d,checks);
+ else {
+  const readings=r.checks.map((reading,i)=>archivedReading(reading,checks[i]));
+  evaluated={checks:readings,status:readings.some(c=>c.status==='fail')?'fail':readings.every(c=>c.status==='pass')?'pass':'unavailable'};
+ }
+ return {...r,request,preset,...evaluated,...(provenance?{provenance}:{})};
 }

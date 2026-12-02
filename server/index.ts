@@ -1,4 +1,9 @@
 
+import { ProjectArchives } from './projectArchive.ts';
+import { projectArchiveLimit } from '../src/projectArchive.ts';
+import { simulationProvenance } from './simulationProvenance.ts';
+import { createSimulationProvenance } from '../src/simulationProvenance.ts';
+import { estimateSchematicMemory,localMemoryBudget } from './simulationResources.ts';
 import { SimulationQueue, QueueFull } from './simulationQueue.ts';
 import type { SimulationJob } from './simulationQueue.ts';
 import { planSramVariation, validateVariation } from '../src/sramVariation.ts';
@@ -46,10 +51,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const production = process.argv.includes('--production');
 const port = Number(process.env.PORT || 5173);
 const engine = await findSpice();
-const vite = production ? null : await (await import('vite')).createServer({ root, server: { middlewareMode: true }, appType: 'spa' });
-const queue = new SimulationQueue(maxParallelSimulations, maxParallelSimulations * 2);
+const provenance = engine ? await simulationProvenance(engine) : createSimulationProvenance({name:'ngspice',version:null}, {}, process.platform+'-'+process.arch);
+let vite:import('vite').ViteDevServer|null=null;
+const queue = new SimulationQueue(maxParallelSimulations, maxParallelSimulations * 2,{memory:localMemoryBudget});
 const workbenchBatches = new WorkbenchBatches(path.resolve(process.env.SIGNAL_LAB_DATA||spiceRuntime,`workbench-batches-${port}.sqlite`),queue,
-  (graph,noise)=>simulateSchematic(graph,engine,noise));
+  async(graph,noise)=>({...await simulateSchematic(graph,engine,noise),provenance}),provenance);
+const projectArchives = new ProjectArchives(path.join(spiceRuntime,'project-archives-'+port),workbenchBatches);
 const recommendedParallelism = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
 const variations = new Map<string, SimulationJob<VariationResult>>();
 const routes = [
@@ -60,10 +67,11 @@ const routes = [
 const variationRoute = '/api/sram-variation/jobs';
 const schematicBatchRoute = '/api/schematic/batch';
 const workbenchBatchesRoute = '/api/workbench/batches';
+const projectArchiveRoute = '/api/project-archive';
 const workbenchBatchItem = /^\/api\/workbench\/batches\/([a-f0-9-]{36})(?:\/(stop|retry|append|runs)(?:\/([a-f0-9-]{36}))?)?$/;
 
 function diagnostic(error: unknown) {
-  return { error: error instanceof Error ? error.message : '仿真失败', ...(error instanceof SpiceSimulationError ? { log: error.log } : {}) };
+  return { provenance, error: error instanceof Error ? error.message : '仿真失败', ...(error instanceof SpiceSimulationError ? { log: error.log } : {}) };
 }
 function variationStatus(id: string, job: SimulationJob<VariationResult>) {
   return {
@@ -82,6 +90,11 @@ function retainVariationJobs() {
 }
 
 async function simulateEndpoint(route: string, data: Record<string, unknown>) {
+  const result = await simulateRawEndpoint(route,data);
+  return {...result, provenance:'provenance' in result ? result.provenance : provenance};
+}
+
+async function simulateRawEndpoint(route: string, data: Record<string, unknown>) {
   switch (route) {
     case '/api/course-validation': return simulateCourseValidation(data,simulateEndpoint);
     case '/api/sampling-continuous': return simulateContinuousSampling(data.params,engine);
@@ -126,7 +139,17 @@ const server = http.createServer(async (req, res) => {
   if (route.startsWith('/api/')) {
     const hosts = ['127.0.0.1:' + port, 'localhost:' + port];
     if (!hosts.includes(req.headers.host || '') || (req.headers.origin && !hosts.some(host => req.headers.origin === 'http://' + host))) return json(403, { error: '仅允许本地同源请求' });
-    if (route === '/api/health' && req.method === 'GET') return json(200, { app: 'signal-lab', version: courseVersion, buildId, spice: Boolean(engine), engine: engine ? 'ngspice' : null, pvtMismatch:true, queue: queue.summary(), recommendedParallelism });
+    if (route === '/api/health' && req.method === 'GET') return json(200, { app: 'signal-lab', version: courseVersion, buildId, spice: Boolean(engine), engine: engine ? 'ngspice' : null, pvtMismatch:true, provenance, storage:workbenchBatches.storageUsage(), nodeRssBytes:process.memoryUsage().rss, queue: queue.summary(), recommendedParallelism });
+    const archiveDownload = /^\/api\/project-archive\/([a-f0-9-]{36})$/.exec(route);
+    if (archiveDownload && req.method === 'GET') {
+      try { await projectArchives.download(archiveDownload[1],res); }
+      catch(error) { if(!res.headersSent)json(400,diagnostic(error));else res.destroy(); }
+      return;
+    }
+    if (route === projectArchiveRoute+'/preview' && req.method === 'POST') {
+      try { return json(200,await projectArchives.preview(req)); }
+      catch(error) { return json(400,diagnostic(error)); }
+    }
     const jobMatch = /^\/api\/sram-variation\/jobs\/([a-f0-9-]{36})(\/cancel)?$/.exec(route);
     if (jobMatch) {
       const [, id, cancel] = jobMatch, job = variations.get(id);
@@ -144,8 +167,8 @@ const server = http.createServer(async (req, res) => {
         return data?json(200,data):json(404,{error:'找不到此批次或操作'});
       }catch(error){return json(400,diagnostic(error));}
     }
-    if ((!routes.includes(route) && route !== variationRoute && route !== schematicBatchRoute && route!==workbenchBatchesRoute && !managed) || req.method !== 'POST') return json(404, { error: '接口不存在' });
-    const limit = route === schematicBatchRoute || route===workbenchBatchesRoute ? schematicBatchRequestLimit :
+    if ((!routes.includes(route) && route!==projectArchiveRoute && route!==projectArchiveRoute+'/restore' && route!==projectArchiveRoute+'/status' && route !== variationRoute && route !== schematicBatchRoute && route!==workbenchBatchesRoute && !managed) || req.method !== 'POST') return json(404, { error: '接口不存在' });
+    const limit = route === projectArchiveRoute ? projectArchiveLimit : route === schematicBatchRoute || route===workbenchBatchesRoute ? schematicBatchRequestLimit :
       ['/api/schematic','/api/schematic-noise'].includes(route) ? schematicRequestLimit : 16384;
     const chunks: Buffer[] = [];
     let bytes = 0;
@@ -157,6 +180,9 @@ const server = http.createServer(async (req, res) => {
       }
       const data = JSON.parse(Buffer.concat(chunks,bytes).toString('utf8'));
       if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('请求格式无效');
+      if(route===projectArchiveRoute)return json(200,await projectArchives.create(data));
+      if(route===projectArchiveRoute+'/restore')return json(200,projectArchives.restore(data.token));
+      if(route===projectArchiveRoute+'/status')return json(200,projectArchives.status(data.token));
       if(route===workbenchBatchesRoute){
         if(!engine)throw Error('未找到 ngspice，请检查本地引擎。');
         return json(202,workbenchBatches.start(data));
@@ -178,13 +204,14 @@ const server = http.createServer(async (req, res) => {
         if (index !== undefined && (!Number.isInteger(index) || !cases[index])) throw Error('所选 SRAM 样本不存在');
         retainVariationJobs();
         const id = randomUUID();
-        const job = queue.submit(control => simulateSramVariation(params, config, index, engine, control), index === undefined ? cases.length : 1);
+        const job = queue.submit<VariationResult>(async control => ({...await simulateSramVariation(params, config, index, engine, control),provenance}), index === undefined ? cases.length : 1);
         variations.set(id, job);
         void job.completion.catch(() => {});
         return json(202, variationStatus(id, job));
       }
       if (res.destroyed) return;
-      const job = queue.submit(() => simulateEndpoint(route, data));
+      const estimatedBytes=(route==='/api/schematic'||route==='/api/schematic-noise')?estimateSchematicMemory(validateSchematic(data.graph)):undefined;
+      const job = queue.submit(() => simulateEndpoint(route, data),1,estimatedBytes);
       const disconnect = () => queue.cancel(job, true);
       res.once('close', disconnect);
       try { return json(200, await job.completion); }
@@ -203,5 +230,6 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': type[path.extname(target)] || 'application/octet-stream' }); res.end(data);
   } catch { res.writeHead(404); res.end('Not found'); }
 });
+vite = production ? null : await (await import('vite')).createServer({ root, server: { middlewareMode: true, hmr:{server} }, appType: 'spa' });
 server.listen(port, '127.0.0.1', () => console.log(`Signal Lab: http://127.0.0.1:${port} | SPICE ${engine ? 'ready' : 'not found'}`));
 process.on('SIGINT', () => { vite?.close(); server.close(); process.exit(0); });

@@ -1,3 +1,4 @@
+import type { SimulationProvenance } from './simulationProvenance.ts';
 import { validateCalculations, type CalcDefinition } from './waveCalculationSpec.ts';
 import { compileNoise, validateNoiseConfig } from './noise.ts';
 import type { NoiseConfig } from './noise.ts';
@@ -12,7 +13,7 @@ export type OutputSpec={id:string;label:string;kind:'voltage'|'current'|'gain'|'
 export type DesignVariable={name:string;value:string;targets:string[]};
 export type ExperimentSetup={version:1|2|3|4;noise?:NoiseConfig;name:string;designKey:string;temperature:string;variables:DesignVariable[];analyses:{enabled:boolean;analysis:Analysis}[];sweep:{enabled:boolean;target:string;spacing:'list'|'linear'|'log';values:string;start:string;stop:string;count:number};outputs:OutputSpec[];calculations?:CalcDefinition[];monteCarlo?:MonteCarloConfig};
 export type ExperimentJob={id:string;label:string;graph:Schematic;point:string;analysis:Analysis['kind'];sweepValue:number|null};
-export type WorkbenchRun={calculatorNotes?:{at:number;definitions:CalcDefinition[]};id:string;label:string;point:string;at:string;state:'done'|'failed';result?:CircuitResult;error?:string;log?:string;setup?:ExperimentSetup;buildId?:string;courseVersion?:string};
+export type WorkbenchRun={provenance?:SimulationProvenance;calculatorNotes?:{at:number;definitions:CalcDefinition[]};id:string;label:string;point:string;at:string;state:'done'|'failed';result?:CircuitResult;error?:string;log?:string;setup?:ExperimentSetup;buildId?:string;courseVersion?:string};
 export const measureLabels:Record<OutputSpec['measure'],string>={last:'末值',min:'最小值',max:'最大值',mean:'均值（横轴加权）',rms:'RMS（横轴加权）',p2p:'峰峰值',rise:'10–90% 上升时间',settling:'相对末值 2% 建立时间',settlingTarget:'指定目标建立时间',endError:'窗口终点绝对误差',bandwidth:'起点参考 −3 dB 带宽',zero:'DC 唯一零交点 / 输入失调'};
 export const supportsTimingWindow=(kind:OutputSpec['kind'],measure:OutputSpec['measure'])=>(kind==='voltage'||kind==='current')&&measure!=='zero'&&measure!=='bandwidth';
 export function withExperimentOutputs(setup:ExperimentSetup,outputs:OutputSpec[]):ExperimentSetup {

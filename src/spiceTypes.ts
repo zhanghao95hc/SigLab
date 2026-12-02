@@ -1,3 +1,4 @@
+import type { SimulationProvenance } from './simulationProvenance.ts';
 import type { CourseMosSnapshot } from './courseMos.ts';
 import type { Params } from './models.ts';
 import type { MosDesign } from './mosDesign.ts';
@@ -12,7 +13,7 @@ export type EdgeMeasurement = { averageVus: number | null; t10Us: number | null;
 export type CapacitorMeasurement = { peakAbsA: number; chargeC: number; voltageChargeC: number; chargeErrorC: number };
 export type LargeSignalMeasurement = { edge: EdgeMeasurement; cc: CapacitorMeasurement; cl: CapacitorMeasurement };
 export type LinearModel = { ac: number[][]; transient?: number[][]; deviation?: WaveformDifference; maxGainErrorDb: number; maxPhaseErrorDeg: number; nodeCaps: { node: string; pf: number }[]; netlist: string; poles: { re: number; im: number }[]; poleResidual: number; poleStatus: string; log: string };
-export type SpiceResult = { measurementWaveform?:number[][]; mosSnapshot?:CourseMosSnapshot; id: string; circuit: SpiceCircuit; params: Params; design?: MosDesign; stimulus?: MosStimulus; numerics?: MosNumerics; engine: string; model: string; op: Record<string, number>; devices?: MosOperatingPoint[]; linear?: LinearModel; step?: StepMeasurement; largeSignal?: LargeSignalMeasurement; currents?: number[][]; nodes?: NodeWaveform; convergence?: { waveformDeltaV?: number; peakDeltaPct: number; finalDeltaV: number; stepNs: number; halfStepNs: number; fineStep: StepMeasurement; fineLargeSignal?: LargeSignalMeasurement }; ac: number[][]; transient: number[][]; netlist: string; log: string; at: string };
+export type SpiceResult = { provenance?:SimulationProvenance; measurementWaveform?:number[][]; mosSnapshot?:CourseMosSnapshot; id: string; circuit: SpiceCircuit; params: Params; design?: MosDesign; stimulus?: MosStimulus; numerics?: MosNumerics; engine: string; model: string; op: Record<string, number>; devices?: MosOperatingPoint[]; linear?: LinearModel; step?: StepMeasurement; largeSignal?: LargeSignalMeasurement; currents?: number[][]; nodes?: NodeWaveform; convergence?: { waveformDeltaV?: number; peakDeltaPct: number; finalDeltaV: number; stepNs: number; halfStepNs: number; fineStep: StepMeasurement; fineLargeSignal?: LargeSignalMeasurement }; ac: number[][]; transient: number[][]; netlist: string; log: string; at: string };
 
 export function sameOpampMosParams(a: Params, b: Params) { return a.mode === b.mode && a.cc === b.cc && a.cl === b.cl; }
 

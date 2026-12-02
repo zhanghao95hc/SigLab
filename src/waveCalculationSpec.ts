@@ -3,12 +3,14 @@ import type { Projection } from './waveExpression.ts';
 import { parseEngineering } from './schematic.ts';
 import { validateTimingWindow } from './workbenchTiming.ts';
 import type { TimingWindow } from './workbenchTiming.ts';
+import { validateScIntegratorRoles } from './measurementRoles.ts';
+import type { ScIntegratorRoles } from './measurementRoles.ts';
 
 export const calcMetrics={last:'窗口末值',rising:'首次上穿阈值的时刻',falling:'首次下穿阈值的时刻',rise:'10–90% 上升时间',integral:'时间积分',rms:'时间加权 RMS',endError:'相末绝对误差',bandwidth:'−3 dB 带宽'};
 export type CalcMetric=keyof typeof calcMetrics;
 export type CalcDefinition={
  id:string;name:string;formula:string;analysis:'ac'|'tran'|'dc';projection:Projection;metric:CalcMetric;
- window?:TimingWindow;level:string;lower?:string;upper?:string;reference?:'sc-step';
+ window?:TimingWindow;level:string;lower?:string;upper?:string;reference?:'sc-step';scRoles?:ScIntegratorRoles;
 };
 export function validateCalculations(raw:unknown):CalcDefinition[]{
  if(!Array.isArray(raw)||raw.length>24)throw Error('每个测试最多保存 24 个计算器表达式。');
@@ -35,7 +37,7 @@ export function validateCalculations(raw:unknown):CalcDefinition[]{
    if(raw.trim()){parseEngineering(raw);limits[side]=raw.trim();}
   }
   if(limits.lower&&limits.upper&&parseEngineering(limits.lower)>parseEngineering(limits.upper))throw Error('验收下限不能高于上限。');
-  return {...limits,id:o.id,name:o.name.trim(),formula:o.formula.trim(),analysis:o.analysis,projection:o.projection,metric:o.metric,level:o.level,...(window?{window}:{}),...(o.reference?{reference:o.reference}:{})};
+  return {...limits,id:o.id,name:o.name.trim(),formula:o.formula.trim(),analysis:o.analysis,projection:o.projection,metric:o.metric,level:o.level,...(window?{window}:{}),...(o.reference?{reference:o.reference,...(o.scRoles?{scRoles:validateScIntegratorRoles(o.scRoles)}:{})}:{})};
  });
 }
 

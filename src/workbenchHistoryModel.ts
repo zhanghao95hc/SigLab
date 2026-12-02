@@ -1,3 +1,4 @@
+import { validateSimulationProvenance } from './simulationProvenance.ts';
 import { validateCalculations } from './waveCalculationSpec.ts';
 import { validateNoiseData } from './noise.ts';
 import { compileSchematic, mosOpFields, validateSchematic } from './schematic.ts';
@@ -23,7 +24,7 @@ export function validateCircuitResult(raw:unknown):CircuitResult{
  if(mos.length!==physical.size)throw Error('历史 MOS 工作点不完整');
  let branchCurrents:CircuitResult['branchCurrents'];
  if(r.branchCurrents!==undefined){const b=object(r.branchCurrents);if(!Array.isArray(b.sources)||JSON.stringify(b.sources)!==JSON.stringify(c.currentSources.map(s=>s.id)))throw Error('历史源电流实例无效');const br=table(b.rows,1+b.sources.length*(snapshot.analysis.kind==='ac'?2:1)),bp=object(b.operatingPoint);if(br.length!==rows.length||br.some((row,i)=>row[0]!==rows[i][0])||b.sources.some(s=>!finite(bp[s])))throw Error('历史源电流与电压不对齐');branchCurrents={sources:b.sources,rows:br,operatingPoint:bp as Record<string,number>};}
- return{at,engine:'ngspice',snapshot,analysis:snapshot.analysis,netlist:str(r.netlist,1048576),log:str(r.log,1048576),nodes:c.nodes,columns:r.columns,rows,originalPoints:rows.length,operatingPoint:op as Record<string,number>,mosOperatingPoints:mos as CircuitResult['mosOperatingPoints'],...(r.noise===undefined?{}:{noise:validateNoiseData(r.noise,snapshot)}),...(branchCurrents?{branchCurrents}:{})};
+ return{...(r.provenance===undefined?{}:{provenance:validateSimulationProvenance(r.provenance)}),at,engine:'ngspice',snapshot,analysis:snapshot.analysis,netlist:str(r.netlist,1048576),log:str(r.log,1048576),nodes:c.nodes,columns:r.columns,rows,originalPoints:rows.length,operatingPoint:op as Record<string,number>,mosOperatingPoints:mos as CircuitResult['mosOperatingPoints'],...(r.noise===undefined?{}:{noise:validateNoiseData(r.noise,snapshot)}),...(branchCurrents?{branchCurrents}:{})};
 }
 export function validateWorkbenchHistory(raw:unknown):WorkbenchHistory{
  const h=object(raw);if(h.version!==1||!Array.isArray(h.runs)||h.runs.length>8)throw Error('工作台历史最多 8 条');const ids=new Set<string>();
@@ -31,7 +32,7 @@ export function validateWorkbenchHistory(raw:unknown):WorkbenchHistory{
   const notes=object(r.calculatorNotes);
   if(!run.result||typeof notes.at!=='number'||!Number.isSafeInteger(notes.at)||notes.at<0)throw Error('运行快照的计算器记录无效');
   run.calculatorNotes={at:notes.at,definitions:validateCalculations(notes.definitions)};
- }if(r.setup!==undefined)run.setup=validateExperiment(r.setup);if(r.buildId!==undefined)run.buildId=str(r.buildId);if(r.courseVersion!==undefined)run.courseVersion=str(r.courseVersion);return run;});
+ }if(r.setup!==undefined)run.setup=validateExperiment(r.setup);if(r.buildId!==undefined)run.buildId=str(r.buildId);if(r.courseVersion!==undefined)run.courseVersion=str(r.courseVersion);const provenance=r.provenance===undefined?run.result?.provenance:r.provenance;if(provenance!==undefined)run.provenance=validateSimulationProvenance(provenance);return run;});
  const bounded=boundedRuns(runs),active=h.activeId===null?null:str(h.activeId),reference=h.referenceId===null?null:str(h.referenceId);
  if(active!==null&&!ids.has(active)||reference!==null&&!runs.some(r=>r.id===reference&&r.result))throw Error('历史选择指向不存在的运行');
  return{version:1,runs:bounded,activeId:bounded.some(r=>r.id===active)?active:null,referenceId:bounded.some(r=>r.id===reference)?reference:null};
