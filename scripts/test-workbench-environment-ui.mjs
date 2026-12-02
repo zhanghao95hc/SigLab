@@ -196,13 +196,17 @@ try{
  `);
  await step('Calculator SRAM and SC locate windows plus cursor integral RMS and edge',`
  await view('计算器');const panel=page.getByRole('region',{name:'波形计算器',exact:true}),ex=panel.locator('details.calc-examples');
- async function load(name,id){if(!await ex.evaluate(el=>el.open))await ex.locator('summary').click();await panel.getByRole('button',{name:'载入并运行 '+name}).click();const row=panel.locator('[data-calculation="'+id+'"]');await row.click();return Number(await row.getAttribute('data-value'));}
+ let simulation;
+ async function load(name,id){if(!await ex.evaluate(el=>el.open))await ex.locator('summary').click();const finished=page.waitForResponse(r=>r.url().endsWith('/api/schematic')&&r.request().method()==='POST');await panel.getByRole('button',{name:'载入并运行 '+name}).click();const response=await finished;check(response.ok(),'Example solve failed');simulation=await response.json();const row=panel.locator('[data-calculation="'+id+'"]');await row.click();return Number(await row.getAttribute('data-value'));}
+ const crossings=(node,direction)=>{const col=simulation.nodes.indexOf(node)+1;check(col>0,'Missing raw trigger '+node);const edges=[];for(let i=1;i<simulation.rows.length;i++){const a=simulation.rows[i-1],b=simulation.rows[i];if(direction==='rising'?a[col]<.9&&b[col]>=.9:a[col]>.9&&b[col]<=.9)edges.push(a[0]+(.9-a[col])/(b[col]-a[col])*(b[0]-a[0]));}return edges;};
  const diff=await load('SRAM 读周期位线差分','calc-sram');
  check(diff>.28&&diff<.30,'Wrong signed SRAM sense voltage');
  const plot=panel.locator('#wb-calculator-plot');
  check((await plot.locator('.wb-window-legend').innerText()).includes('ns'),'Missing SRAM time window');
  const bounds=await panel.getByRole('group',{name:'计算器游标'}).innerText();
- const cursor=async letter=>Number(await panel.locator('[data-calc-cursor="'+letter+'"]').getAttribute('data-position'));check(Math.abs(await cursor('A')-42.22e-9)<1e-13&&Math.abs(await cursor('B')-43.975e-9)<1e-13,'Read cycle not located '+bounds);
+ const cursor=async letter=>Number(await panel.locator('[data-calc-cursor="'+letter+'"]').getAttribute('data-position'));
+ const expectedA=crossings('WLP','rising').find(t=>t>=40e-9),expectedB=crossings('SAE','rising').find(t=>t>expectedA)-50e-12;
+ check(Number.isFinite(expectedA)&&Number.isFinite(expectedB)&&Math.abs(await cursor('A')-expectedA)<1e-13&&Math.abs(await cursor('B')-expectedB)<1e-13,'Read cycle not located '+bounds+'; raw expected '+expectedA+' / '+expectedB);
  await panel.getByRole('button',{name:'新建表达式'}).click();
  await panel.getByLabel('计算器表达式',{exact:true}).fill('V(SBLB)-V(SBL)');
  await panel.getByLabel('计算器测量').selectOption('integral');await panel.getByLabel('计算器窗口').selectOption('ab');
@@ -219,11 +223,12 @@ try{
  const error=await load('开关电容积分相末建立误差','calc-sc');
  const output=panel.locator('[data-calculation="calc-sc-output"]');await output.click();
  check(error>.001&&error<.0013&&Number(await output.getAttribute('data-value'))<.0004,'SC settling error failed');
- check((await plot.locator('.wb-window-legend').innerText()).includes('19.965'),'Wrong phase end');
+ const expectedScA=crossings('PHI2','rising')[1],expectedScB=crossings('PHI2','falling').find(t=>t>expectedScA)-50e-9;
+ check(Number.isFinite(expectedScA)&&Number.isFinite(expectedScB)&&Math.abs(await cursor('A')-expectedScA)<1e-13&&Math.abs(await cursor('B')-expectedScB)<1e-13&&await plot.locator('[data-measure-window]').first().isVisible(),'Wrong phase end: expected '+expectedScA+' / '+expectedScB);
  await page.setViewportSize({width:390,height:844});
  const mobile=await panel.evaluate(el=>{const box=el.getBoundingClientRect();return{width:box.width,content:el.scrollWidth,client:el.clientWidth};});
  check(mobile.content<=mobile.client+2,'Calculator overflows narrow viewport '+JSON.stringify(mobile));await page.screenshot({path:artifacts+'/calc-sc-mobile.png'});await page.setViewportSize({width:1600,height:1050});
- return{bitlineDiffV:diff,rmsV:v,virtualErrorV:error,stepErrorV:Number(await output.getAttribute('data-value')),mobile};
+ return{bitlineDiffV:diff,sramWindow:[expectedA,expectedB],scWindow:[expectedScA,expectedScB],rmsV:v,virtualErrorV:error,stepErrorV:Number(await output.getAttribute('data-value')),mobile};
  `);
  await step('Calculator history recalls post-run measurements on their original circuit',`
  await view('计算器');const panel=page.getByRole('region',{name:'波形计算器',exact:true}),ex=panel.locator('details.calc-examples');
