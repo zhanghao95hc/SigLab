@@ -2,6 +2,9 @@ name: Verify Signal Lab
 on:
   push:
   pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     strategy:
@@ -25,9 +28,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path tools/ngspice -Force | Out-Null
-          Invoke-WebRequest 'https://sourceforge.net/projects/ngspice/files/ng-spice-rework/47/ngspice-47_64.7z/download' -OutFile tools/ngspice-47_64.7z
-          $hash = (Get-FileHash tools/ngspice-47_64.7z -Algorithm SHA256).Hash
-          if ($hash -ne '59225971BD68CDD1199443649AA4615A9E6D684933F205AB49006A3942518F5A') { throw 'ngspice archive checksum differs' }
+          ./scripts/download-ngspice-windows.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Verified ngspice download failed' }
           7z x tools/ngspice-47_64.7z -otools/ngspice -y
       - run: npx playwright install --with-deps chromium
       - run: npm run build

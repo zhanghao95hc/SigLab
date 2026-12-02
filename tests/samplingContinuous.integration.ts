@@ -6,11 +6,33 @@ import { archivedCourseSignals,archivedCourseSignalSets } from '../src/courseSig
 import { courseMeasurement } from '../src/courseMeasurement.ts';
 import { courseOutput } from '../src/courseMeasurementSettings.ts';
 import { analyzeSpectrum } from '../src/spectralAnalysis.ts';
+import { timingEdges } from '../src/workbenchTiming.ts';
+
+// Keep a compact piece of raw solver evidence in assertion failures. In
+// particular, distinguish a switched-RC integration error from a clock edge
+// timing/export error when the installed ngspice version differs from ours.
+function diagnostics(r:Awaited<ReturnType<typeof simulateContinuousSampling>>) {
+ const trigger={node:'CLK',threshold:'.9',direction:'rising' as const};
+ const rises=timingEdges(r.circuit,trigger),falls=timingEdges(r.circuit,{...trigger,direction:'falling'});
+ const widths=falls.map((end,i)=>end-rises[i]);
+ const worst=r.samples.reduce((a,b)=>Math.abs(a.error)>Math.abs(b.error)?a:b);
+ const edgeRows=(time:number)=>{
+  const i=r.circuit.rows.findIndex(row=>row[0]>=time);
+  return r.circuit.rows.slice(Math.max(0,i-2),i+3);
+ };
+ return JSON.stringify({params:r.params,maxErrorV:r.maxErrorV,steadyResidualV:r.steadyResidualV,
+  originalPoints:r.circuit.originalPoints,columns:r.circuit.columns,
+  risingEdges:{count:rises.length,first:rises.slice(0,3),last:rises.slice(-3)},
+  fallingEdges:{count:falls.length,first:falls.slice(0,3),last:falls.slice(-3)},
+  acquisitionWidth:{min:Math.min(...widths),max:Math.max(...widths)},
+  samples:{first:r.samples.slice(0,2),last:r.samples.slice(-2),worst},
+  rawWorstRise:edgeRows(rises[worst.cycle-1]),rawWorstFall:edgeRows(falls[worst.cycle-1])});
+}
 
 test('actual continuous switched-RC phases agree with startup-aware references and use raw course measurements',async()=>{
  for(const fin of [30,70]){
   const r=await simulateContinuousSampling({...defaults.sampling,fin});
-  assert.equal(r.samples.length,64);assert.ok(r.maxErrorV<20e-6);
+  assert.equal(r.samples.length,64);assert.ok(r.maxErrorV<20e-6,diagnostics(r));
   assert.ok(r.circuit.originalPoints>19000);
   const source=archivedCourseSignals('sampling',{id:'continuous',endpoint:'/api/sampling-continuous',at:r.at,payload:{params:r.params},result:r});
   assert.ok(source);assert.equal(source.fidelity,'raw');
@@ -22,10 +44,10 @@ test('actual continuous switched-RC phases agree with startup-aware references a
 });
 test('a coherent real-SPICE phase-sample record reaches the shared FFT without re-interpolating its time axis',async()=>{
  const params={...defaults.sampling,fin:70.3125},r=await simulateContinuousSampling(params);
- assert.ok(r.steadyResidualV<1e-8);
+ assert.ok(r.steadyResidualV<1e-8,diagnostics(r));
  const sources=archivedCourseSignalSets('sampling',{id:'coherent',endpoint:'/api/sampling-continuous',at:r.at,payload:{params},result:r});
  assert.equal(sources.length,2);
  const data=sources[1];assert.equal(data.sampleRate,100000);assert.equal(data.steady,true);
  const metric=analyzeSpectrum(data.rows.map(row=>row[2]),{sampleRate:data.sampleRate!,fundamental:data.fundamental!,window:'rect',harmonics:5,bandwidth:50000,fullScalePeak:.5});
- assert.equal(metric.coherent,true);assert.ok(metric.sndr!>65);
+ assert.equal(metric.coherent,true);assert.ok(metric.sndr!>65,JSON.stringify({sndr:metric.sndr,simulation:JSON.parse(diagnostics(r))}));
 });

@@ -47,8 +47,12 @@ export function instrumentCourseMos(netlist:string,kind:'op'|'tran'='op'){
   `let __cm_vds = ${voltage(d.nodes.d)} - ${voltage(d.nodes.s)}`,
   `let __cm_vbs = ${voltage(d.nodes.b)} - ${voltage(d.nodes.s)}`,
   // A saved @device[param] is a whole TRAN vector; an unsaved parameter is scalar.
-  // Take the last element in either case before mixing it with scalar terminal voltages.
-  ...mosOpFields.filter(k=>!['vgs','vds','vbs'].includes(k)).flatMap(k=>[`let __cm_probe = @${d.spiceName}[${k}]`,`let __cm_${k} = __cm_probe[length(__cm_probe)-1]`]),
+  // Older ngspice rejects indexing a scalar, even at [0]. Only index a saved vector.
+  ...mosOpFields.filter(k=>!['vgs','vds','vbs'].includes(k)).flatMap(k=>[
+   `let __cm_probe = @${d.spiceName}[${k}]`,
+   'if length(__cm_probe) > 1',`let __cm_${k} = __cm_probe[length(__cm_probe)-1]`,
+   'else',`let __cm_${k} = __cm_probe`,'end',
+  ]),
   `wrdata course-mos-${i}.dat ${mosOpFields.map(k=>`__cm_${k}`).join(' ')}`,
  ));
  if(kind==='tran')commands.push('setscale time');
