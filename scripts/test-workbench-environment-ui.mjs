@@ -439,7 +439,7 @@ try{
  await page.getByText('结果就绪',{exact:true}).waitFor();await clean();
  await page.locator('[data-device="R1"] .sch-device-hit').click();
  const actions=page.getByRole('group',{name:'选中对象操作'});await actions.getByRole('button',{name:'新建计算器表达式',exact:true}).click();
- await calc.getByLabel('计算器表达式').waitFor();check(await calc.getByLabel('计算器表达式').inputValue()==='V(n2)','Selection was not sent to calculator');
+ await calc.getByLabel('计算器表达式').waitFor();await page.waitForFunction(()=>document.querySelector('input[aria-label="计算器表达式"]')?.value==='V(n2)');check(await calc.getByLabel('计算器表达式').inputValue()==='V(n2)','Selection was not sent to calculator');
  await view('原理图');await page.getByRole('button',{name:'资源',exact:true}).click();
  const resources=page.getByRole('region',{name:'仿真资源与容量'});await resources.getByText('内存预算',{exact:true}).waitFor();
  check((await resources.innerText()).includes('最多 32 路'),'Missing parallel budget');await resources.getByRole('button',{name:'关闭资源面板',exact:true}).click();await clean();

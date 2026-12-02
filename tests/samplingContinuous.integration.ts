@@ -32,6 +32,10 @@ function diagnostics(r:Awaited<ReturnType<typeof simulateContinuousSampling>>) {
 test('actual continuous switched-RC phases agree with startup-aware references and use raw course measurements',async()=>{
  for(const fin of [30,70]){
   const r=await simulateContinuousSampling({...defaults.sampling,fin});
+  const trigger={node:'CLK',threshold:'.9',direction:'rising' as const};
+  const rises=timingEdges(r.circuit,trigger),falls=timingEdges(r.circuit,{...trigger,direction:'falling'});
+  const acquisition=r.params.duty/(100*r.params.fs*1000);
+  assert.ok(falls.every((end,i)=>Math.abs(end-rises[i]-acquisition)<1e-13),diagnostics(r));
   assert.equal(r.samples.length,64);assert.ok(r.maxErrorV<20e-6,diagnostics(r));
   assert.ok(r.circuit.originalPoints>19000);
   const source=archivedCourseSignals('sampling',{id:'continuous',endpoint:'/api/sampling-continuous',at:r.at,payload:{params:r.params},result:r});
@@ -49,5 +53,10 @@ test('a coherent real-SPICE phase-sample record reaches the shared FFT without r
  assert.equal(sources.length,2);
  const data=sources[1];assert.equal(data.sampleRate,100000);assert.equal(data.steady,true);
  const metric=analyzeSpectrum(data.rows.map(row=>row[2]),{sampleRate:data.sampleRate!,fundamental:data.fundamental!,window:'rect',harmonics:5,bandwidth:50000,fullScalePeak:.5});
- assert.equal(metric.coherent,true);assert.ok(metric.sndr!>65,JSON.stringify({sndr:metric.sndr,simulation:JSON.parse(diagnostics(r))}));
+ assert.equal(metric.coherent,true);
+ // The deterministic linear circuit can leave only floating-point residual
+ // power. The analyzer then correctly declines to report a resolved SNDR.
+ // Keep the same 65 dB requirement on measured powers in either case.
+ assert.ok(metric.signal>metric.numericalFloor&&metric.noiseDistortion/metric.signal<10**(-65/10),
+  JSON.stringify({sndr:metric.sndr,signal:metric.signal,noiseDistortion:metric.noiseDistortion,numericalFloor:metric.numericalFloor,simulation:JSON.parse(diagnostics(r))}));
 });
