@@ -56,8 +56,8 @@ CT tail 0 5f
 .model NL NMOS(LEVEL=1 VTO=${.4+c.senseOffsetMv/1000} KP=200u LAMBDA=.01 GAMMA=0 CGSO=1e-10 CGDO=1e-10)
 .model P PMOS(LEVEL=1 VTO=-.4 KP=100u LAMBDA=.01 GAMMA=0 CGSO=1e-10 CGDO=1e-10)
 .ic v(q)=${c.initial*v} v(qb)=${(1-c.initial)*v} v(bl)=${v} v(blb)=${v} v(sa)=${v} v(sab)=${v} v(sx)=.5 v(sxb)=.5 v(tail)=0
-* Charge tolerance is 1e-19 C; both 2 ps and 1 ps runs are compared before reporting.
-.options method=gear reltol=1e-5 abstol=1e-14 vntol=1e-8 chgtol=1e-19
+* Charge tolerance is 1e-17 C; both 2 ps and 1 ps runs are compared before reporting.
+.options method=gear reltol=1e-5 abstol=1e-14 vntol=1e-8 chgtol=1e-17
 .control
 set noaskquit
 set wr_singlescale

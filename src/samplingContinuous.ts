@@ -5,15 +5,17 @@ import type { Params } from './models.ts';
 import { timingEdges } from './workbenchTiming.ts';
 import { computeOutput,defaultOutput,sampleAt } from './workbenchWaveforms.ts';
 import { continuousTrackResponse } from './continuousSampling.ts';
+import type { SimulationProvenance } from './simulationProvenance.ts';
+export const continuousSamplingNumerics={reltol:1e-8,abstol:1e-15,chgtol:1e-20,trtol:1} as const;
 
 export function continuousSamplingSchematic(input:unknown):Schematic {
  const p=validateParams('sampling',input),period=1/(p.fs*1000),acq=period*p.duty/100;
- // A 1 ps edge may be merged with its preceding breakpoint by some ngspice
- // builds, leaving the first high point several ns late. Scale the finite
- // edge with the period so it remains above the solver's breakpoint floor.
+ // Short pulse ramps can be merged with their preceding breakpoint by some
+ // ngspice/Linux builds. Make each ramp longer than TRAN's maximum step,
+ // rather than relying on platform-specific breakpoint merging tolerances.
  // PULSE width excludes its ramps: subtract one ramp to keep the interval
  // between the two half-supply switch crossings exactly equal to acq.
- const clockEdge=period*1e-6;
+ const clockEdge=period*.01;
  const duration=81*period;
  const graph:Schematic={format:'signal-lab-schematic',version:3,title:'连续正弦跟踪与保持',devices:[],wires:[],labels:[],definitions:[],
   analysis:{...defaultAnalysis,kind:'tran',duration:String(duration),maxStep:String(duration/19000)}};
@@ -50,6 +52,7 @@ export function measureContinuousSampling(circuit:CircuitResult,p:Params) {
  });
 }
 export type ContinuousSamplingResult={
+ provenance?:SimulationProvenance;
  params:Params;circuit:CircuitResult;samples:ReturnType<typeof measureContinuousSampling>;
  maxErrorV:number;warmupCycles:number;steadyResidualV:number;netlist:string;log:string;engine:string;at:string;
 };

@@ -10,9 +10,13 @@ import { findSpice, SpiceSimulationError, spiceRuntime } from './spice.ts';
 const run = promisify(execFile), runtime = spiceRuntime;
 // ngspice's OpenMP team is limited per process so concurrent workbench jobs share cores.
 const schematicEngineEnv = { ...process.env, OMP_THREAD_LIMIT:'1' };
-export async function simulateSchematic(input: Schematic, executable?: string | null, noise?:NoiseConfig): Promise<CircuitResult> {
+import { withSchematicNumerics } from '../src/schematicNumerics.ts';
+import type { SchematicNumerics } from '../src/schematicNumerics.ts';
+export type { SchematicNumerics } from '../src/schematicNumerics.ts';
+export async function simulateSchematic(input: Schematic, executable?: string | null, noise?:NoiseConfig, numerics?:SchematicNumerics): Promise<CircuitResult> {
  const circuit = noise?compileNoise(input,noise):compileSchematic(input);
  if (circuit.errors.length) throw Error(circuit.errors.join('；'));
+ if(numerics!==undefined)circuit.netlist=withSchematicNumerics(circuit.netlist,numerics);
  const engine = executable ?? await findSpice();
  if (!engine) throw Error('未找到 ngspice，请检查本地引擎。');
  await mkdir(runtime, { recursive: true });

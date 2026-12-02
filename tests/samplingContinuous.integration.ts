@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { simulateContinuousSampling } from '../server/samplingContinuousSpice.ts';
+import { simulateSchematic } from '../server/schematicSpice.ts';
+import type { SchematicNumerics } from '../server/schematicSpice.ts';
+import { continuousSamplingSchematic,continuousSamplingNumerics } from '../src/samplingContinuous.ts';
+import { compileSchematic } from '../src/schematic.ts';
+import { withSchematicNumerics } from '../src/schematicNumerics.ts';
 import { defaults } from '../src/models.ts';
 import { archivedCourseSignals,archivedCourseSignalSets } from '../src/courseSignals.ts';
 import { courseMeasurement } from '../src/courseMeasurement.ts';
@@ -29,9 +34,19 @@ function diagnostics(r:Awaited<ReturnType<typeof simulateContinuousSampling>>) {
   rawWorstRise:edgeRows(rises[worst.cycle-1]),rawWorstFall:edgeRows(falls[worst.cycle-1])});
 }
 
+test('trusted course numerical overrides reject invalid options before launching a solver',async()=>{
+ const graph=continuousSamplingSchematic(defaults.sampling);
+ for(const invalid of [{reltol:0},{chgtol:NaN},{abstol:Infinity},{trtol:1e6},{reltol:'1e-8'},{method:'gear'},null]){
+  await assert.rejects(()=>simulateSchematic(graph,'must-not-launch-an-engine',undefined,invalid as unknown as SchematicNumerics),/仿真数值选项/);
+ }
+});
+
 test('actual continuous switched-RC phases agree with startup-aware references and use raw course measurements',async()=>{
  for(const fin of [30,70]){
   const r=await simulateContinuousSampling({...defaults.sampling,fin});
+  assert.equal(r.netlist,withSchematicNumerics(compileSchematic(continuousSamplingSchematic(r.params)).netlist,continuousSamplingNumerics),'Download preview must equal the solver deck');
+  assert.match(r.netlist,/^\.options .*reltol=1e-8 .*abstol=1e-15 .*chgtol=1e-20 .*trtol=1/m);
+  assert.ok(Number(r.circuit.snapshot.devices.find(d=>d.id==='VCLK')!.values.rise)>Number(r.circuit.analysis.maxStep));
   const trigger={node:'CLK',threshold:'.9',direction:'rising' as const};
   const rises=timingEdges(r.circuit,trigger),falls=timingEdges(r.circuit,{...trigger,direction:'falling'});
   const acquisition=r.params.duty/(100*r.params.fs*1000);

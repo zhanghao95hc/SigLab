@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import type { Params } from '../models';
 import { useSessionState } from '../useSessionState';
 import type { ContinuousSamplingResult } from '../samplingContinuous';
-import { continuousSamplingSchematic } from '../samplingContinuous';
+import { continuousSamplingSchematic,continuousSamplingNumerics } from '../samplingContinuous';
+import { withSchematicNumerics } from '../schematicNumerics';
 import { compileSchematic } from '../schematic';
 import { postSimulation,SimulationRequestError } from '../simulationRequest';
 import type { SpiceConnection } from '../spiceConnection';
@@ -10,6 +11,7 @@ import { SpiceConnectionNotice } from './SpiceConnectionNotice';
 import { SpiceLog } from './SpiceLog';
 import { Plot } from './Plot';
 import { continuousTrackResponse } from '../continuousSampling';
+import type { SimulationProvenance } from '../simulationProvenance';
 import { download } from '../storage';
 import { courseHref } from '../coursePages';
 import { formatMosValue as fmt } from '../schematicMos';
@@ -19,13 +21,15 @@ export function ContinuousSamplingLab({params,connection,onParams}:{params:Param
  const [busy,setBusy]=useSessionState('continuous-sampling-busy',false);
  const [failure,setFailure]=useSessionState('continuous-sampling-error','');
  const [failureLog,setFailureLog]=useSessionState<string|null>('continuous-sampling-log',null);
- const netlist=useMemo(()=>compileSchematic(continuousSamplingSchematic(params)).netlist,[params]);
+ const [failureAt,setFailureAt]=useSessionState('continuous-sampling-failure-at','');
+ const [failureProvenance,setFailureProvenance]=useSessionState<SimulationProvenance|undefined>('continuous-sampling-failure-provenance',undefined);
+ const netlist=useMemo(()=>withSchematicNumerics(compileSchematic(continuousSamplingSchematic(params)).netlist,continuousSamplingNumerics),[params]);
  const response=continuousTrackResponse(params,params.fin*1000);
  const stale=result&&JSON.stringify(result.params)!==JSON.stringify(params);
  async function run(input=params){
-  setBusy(true);setFailure('');setFailureLog(null);
+  setBusy(true);setFailure('');setFailureLog(null);setFailureProvenance(undefined);
   try{setResult(await postSimulation<ContinuousSamplingResult>('/api/sampling-continuous',{params:input}));}
-  catch(error){setFailure((error as Error).message);setFailureLog(error instanceof SimulationRequestError?error.log:null);}
+  catch(error){setFailure((error as Error).message);setFailureLog(error instanceof SimulationRequestError?error.log:null);setFailureAt(new Date().toISOString());setFailureProvenance(error instanceof SimulationRequestError?error.provenance:undefined);}
   finally{setBusy(false);}
  }
  const rows=result?.circuit.rows??[],stride=Math.max(1,Math.ceil(rows.length/2400));
@@ -36,7 +40,7 @@ export function ContinuousSamplingLab({params,connection,onParams}:{params:Param
   <p>周期稳态解析增益 {response.gain.toFixed(6)} V/V，相位 {(response.phase*180/Math.PI).toFixed(3)}°。SPICE 从输入 DC 工作点启动，逐周期参考另计初始状态。</p>
   <div className="button-row"><button className="primary" disabled={busy||connection.status!=='ready'} onClick={()=>void run()}>{busy?'连续采样仿真中…':'运行连续输入 SPICE'}</button>
    <button disabled={busy||connection.status!=='ready'} onClick={()=>{const ratio=params.fin/params.fs*64,bin=Math.max(1,Math.round(ratio)|1),fin=bin*params.fs/64;if(fin<1||fin>900){setFailure('最近的 64 点相干频率超出 1–900 kHz，请先调整输入频率。');return;}const next={...params,fin};onParams(next);void run(next);}}>采用 64 点相干输入并运行</button>
-   <button onClick={()=>download('continuous-sampling.cir',netlist,'text/plain')}>下载连续采样网表</button>
+   <button title={result&&!stale?'下载本次实际运行的原始网表':'下载当前参数及正式精度设置的网表'} onClick={()=>download('continuous-sampling.cir',result&&!stale?result.netlist:netlist,'text/plain')}>下载连续采样网表</button>
    <a href={courseHref('sampling','lab','measurements')}>打开测量窗口与频谱</a></div>
   <SpiceConnectionNotice connection={connection}/>
   {failure&&<p role="alert" className="notice">{failure}</p>}
@@ -50,6 +54,6 @@ export function ContinuousSamplingLab({params,connection,onParams}:{params:Param
    <p className="plot-note">本次为理想开关、线性 Ron 和电容的确定性仿真。解析参考使用相同初始电压与实际相位时刻，完整求解向量可在测量子页选用。</p>
    <button onClick={()=>download('continuous-sampling.json',JSON.stringify(result,null,2),'application/json')}>导出完整结果与采样读数</button>
   </>}
-  <SpiceLog lesson="sampling-continuous" log={result?.log??failureLog} at={result?.at||''} busy={busy} failed={!!failure} stale={!!stale}/>
+  <SpiceLog lesson="sampling-continuous" provenance={failure?failureProvenance:result?.provenance} log={failure?failureLog:result?.log??null} at={failure?failureAt:result?.at||''} busy={busy} failed={!!failure} stale={!failure&&!!stale}/>
  </section>;
 }

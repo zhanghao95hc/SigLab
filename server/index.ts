@@ -92,7 +92,7 @@ function retainVariationJobs() {
 async function simulateEndpoint(route: string, data: Record<string, unknown>) {
   const result = await simulateRawEndpoint(route,data);
   // Fixture changes are versioned without invalidating unrelated schematic batches.
-  const fixture = route === '/api/sampling-continuous' ? 'continuous-clock-v2' : route === '/api/sram-column' ? 'sram-column-v2' : null;
+  const fixture = route === '/api/sampling-continuous' ? 'continuous-clock-v3' : route === '/api/sram-column' ? 'sram-column-v3' : null;
   const current = fixture ? {...provenance,modelVersion:provenance.modelVersion+'/'+fixture} : provenance;
   return {...result, provenance:'provenance' in result ? result.provenance : current};
 }
