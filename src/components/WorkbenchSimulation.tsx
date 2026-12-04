@@ -1,9 +1,11 @@
 import { validateSimulationProvenance } from '../simulationProvenance';
 import { WorkbenchSpecs } from './WorkbenchSpecs';
+import { WorkbenchOutputSelection } from './WorkbenchOutputSelection';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Square, Download, Upload, Plus, Trash2, CheckCircle2, AlertCircle, Clock3 } from 'lucide-react';
+import { compileSchematic } from '../schematic';
 import type { Analysis, Schematic } from '../schematic';
-import { defaultExperiment, experimentJobs, nominalGraph, parameterTargets, schematicDesignKey, validateExperiment, validateTestbench, validateTestPresets } from '../workbenchExperiment';
+import { defaultExperiment, experimentJobs, nominalGraph, parameterTargets, schematicDesignKey, validateExperiment, validateTestbench, validateTestPresets, withExperimentOutputs } from '../workbenchExperiment';
 import type { ExperimentSetup, WorkbenchRun } from '../workbenchExperiment';
 import { SimulationRequestError } from '../simulationRequest';
 import { download } from '../storage';
@@ -26,11 +28,11 @@ import { sweepStatusLabels } from '../workbenchSweep';
 import { expressionVerdict } from '../batchCalculations';
 import { BatchCalculationResults } from './BatchCalculationResults';
 import { calculatorBatchExample,type BatchExampleId } from '../calculatorBatchExamples';
-type Props={hidden?:boolean;onShowPlot:()=>void;projectCells?:import('../workbenchProject').WorkbenchCell[];graph:Schematic;setup:ExperimentSetup;onSetup:(s:ExperimentSetup)=>void;busy:boolean;onBusy:(v:boolean)=>void;onGraph:(g:Schematic)=>void;onRun:(r:WorkbenchRun)=>void;runs:WorkbenchRun[];onSelectRun:(r:WorkbenchRun,jump?:boolean,showSavedSpecs?:boolean)=>void;onCompare:(r:WorkbenchRun|null)=>void;comparisonId?:string;onRestoreRun:(r:WorkbenchRun)=>void;onLoadPoint:(graph:Schematic,setup:ExperimentSetup)=>void;historyStatus:string;activeRunId:string|null;projectCell?:string;cellTests?:ExperimentSetup[];onCellTests?:(change:(tests:ExperimentSetup[])=>ExperimentSetup[])=>void;solverSlots?:number;recommendedParallelism?:number};
+type Props={hidden?:boolean;onShowPlot:()=>void;onPrepareRun?:()=>void;autoResults?:boolean;onAutoResults?:(enabled:boolean)=>void;projectCells?:import('../workbenchProject').WorkbenchCell[];graph:Schematic;setup:ExperimentSetup;onSetup:(s:ExperimentSetup)=>void;busy:boolean;onBusy:(v:boolean)=>void;onGraph:(g:Schematic)=>void;onRun:(r:WorkbenchRun)=>void;runs:WorkbenchRun[];onSelectRun:(r:WorkbenchRun,jump?:boolean,showSavedSpecs?:boolean)=>void;onCompare:(r:WorkbenchRun|null)=>void;comparisonId?:string;onRestoreRun:(r:WorkbenchRun)=>void;onLoadPoint:(graph:Schematic,setup:ExperimentSetup)=>void;historyStatus:string;activeRunId:string|null;projectCell?:string;cellTests?:ExperimentSetup[];onCellTests?:(change:(tests:ExperimentSetup[])=>ExperimentSetup[])=>void;solverSlots?:number;recommendedParallelism?:number};
 const WorkbenchMonteCarlo=lazy(()=>import('./WorkbenchMonteCarlo'));
 const WorkbenchNoise=lazy(()=>import('./WorkbenchNoise'));
 const WorkbenchPvt=lazy(()=>import('./WorkbenchPvt'));
-const tabs=['分析','PVT 条件矩阵','噪声分析','设计变量','参数扫描','扫描结果','蒙特卡洛','测试工程','规格对照','运行历史'];
+const tabs=['分析','观察波形','PVT 条件矩阵','噪声分析','设计变量','参数扫描','扫描结果','蒙特卡洛','测试工程','规格对照','运行历史'];
 type QueueItem={id:string;label:string;status:string;error?:string;metrics?:SweepMetric[]};
 export function WorkbenchSimulation(p:Props){
  const [tab,setTab]=useState('分析'),[message,setMessage]=useState(''),[binding,setBinding]=useState<Record<number,string>>({});
@@ -70,6 +72,7 @@ export function WorkbenchSimulation(p:Props){
  const stop=useRef(false),running=useRef(false);useEffect(()=>()=>{stop.current=true;},[]);
  const targets=useMemo(()=>parameterTargets(p.graph),[p.graph]),enabled=p.setup.analyses.filter(a=>a.enabled).length;
  const designKey=useMemo(()=>schematicDesignKey(p.graph),[p.graph]),mismatch=p.setup.designKey!==designKey;
+ const observationSignals=useMemo(()=>{try{const c=compileSchematic(p.graph);return{nodes:c.nodes,mosPaths:c.mosDevices.map(m=>m.path)};}catch{return{nodes:[] as string[],mosPaths:[] as string[]};}},[p.graph]);
  const update=(patch:Partial<ExperimentSetup>)=>p.onSetup({...p.setup,...patch});
  const analysis=(index:number,patch:Partial<Analysis>)=>update({analyses:p.setup.analyses.map((a,i)=>i===index?{...a,analysis:{...a.analysis,...patch}}:a)});
  function showBatch(batch:{kind:BatchKind;id:string}){
@@ -83,6 +86,7 @@ export function WorkbenchSimulation(p:Props){
   command.current=true;setSubmitting(true);setMessage('');
   try{
    const {graph,setup}=calculatorBatchExample(id,kind);
+   p.onPrepareRun?.();
    showBatch(await managed.start(kind,graph,setup,parallelism));
   }catch(error){setMessage((error as Error).message);}
   finally{command.current=false;setSubmitting(false);}
@@ -91,6 +95,7 @@ export function WorkbenchSimulation(p:Props){
   if(command.current)return;
   command.current=true;setSubmitting(true);setMessage('');
   try{
+   p.onPrepareRun?.();
    const batch=report&&mode?await managed.retry(kind,report,mode,parallelism):
     await managed.start(kind,p.graph,p.setup,parallelism);
    if(batch.kind==='sweep')setQueue([]);
@@ -121,6 +126,7 @@ export function WorkbenchSimulation(p:Props){
   running.current=true;
   try{
    const plan=experimentJobs(p.graph,p.setup),setup=structuredClone(p.setup),outputs=setup.outputs;
+   p.onPrepareRun?.();
    const slots=Math.min(parallelism,plan.jobs.length);
    const solve=createSchematicSolver(slots);
    setMessage(`已锁定启动快照，共 ${plan.jobs.length} 个任务，本批最多并行 ${slots} 个。`);
@@ -159,6 +165,8 @@ export function WorkbenchSimulation(p:Props){
   </select></label><span>{p.solverSlots?`本批最多 ${parallelism} 项 · 本机共享 ${p.solverSlots} 个 ngspice 求解名额`:'检测到本地引擎容量前按 1 项运行'}</span></div>
   <div className="wb-tabs" role="tablist" aria-label="仿真控制台内容">{tabs.map(t=><button key={t} role="tab" aria-selected={tab===t} onClick={()=>setTab(t)}>{t}{t==='运行历史'&&p.runs.length?` · ${p.runs.length}`:''}</button>)}</div>
   <div role="tabpanel" aria-label={tab} className="wb-tab-content">
+  {tab==='观察波形'&&<WorkbenchOutputSelection outputs={p.setup.outputs} nodes={observationSignals.nodes} mosPaths={observationSignals.mosPaths} sources={p.graph.devices.filter(d=>d.kind==='V').map(d=>d.id)} disabled={mismatch||p.busy} onOutputs={outputs=>p.onSetup(withExperimentOutputs(p.setup,outputs))} onShowPlot={p.onShowPlot} autoResults={p.autoResults} onAutoResults={p.onAutoResults}/>}
+  {tab==='分析'&&<div className="wb-observation-shortcut"><span>观察波形 · {p.setup.outputs.filter(o=>o.enabled).length} 项启用{!p.setup.outputs.length?'（尚未指定显式列表）':''}</span><button onClick={()=>setTab('观察波形')}>配置要观察的波形</button></div>}
   {(tab==='参数扫描'||tab==='蒙特卡洛')&&<details><summary>运行表达式验收示例</summary><p>{tab==='参数扫描'?'SRAM 扫字线打开延时，积分器扫积分相脉宽，各运行 3 个点。':'使用种子 7 运行 12 个样本。SRAM 扰动读单元两只访问管的 VTO，积分器扰动 OTA 输入对的 VTO。'}</p><div className="button-row">{(['sram','sc'] as const).map(id=><button key={id} disabled={submitting||p.busy} onClick={()=>void runExample(id,tab==='参数扫描'?'sweep':'monte')}>运行{id==='sram'?' SRAM 位线差分':'积分相末误差'}示例</button>)}</div></details>}
   {tab==='扫描结果'&&sweep&&<BatchCalculationResults key={sweep.id} definitions={(sweep.setup.calculations??[]).filter(d=>sweep.rows.some(r=>r.analysis===d.analysis))} points={d=>sweep.rows.filter(r=>r.analysis===d.analysis).map(r=>({verdict:expressionVerdict((sweep.setup.calculations??[]).filter(def=>def.analysis===r.analysis),r.calculations),label:sweep.setup.sweep.target+' = '+r.value,metric:r.calculations?.find(m=>m.id===d.id),runId:r.runId,state:sweepStatusLabels[r.state]}))} hasRun={id=>!!managedSweep?.runIds.includes(id)||p.runs.some(r=>r.id===id)} read={async id=>p.runs.find(r=>r.id===id)??await managed.run(sweep.id,id)}/>}
   {tab==='PVT 条件矩阵'&&<Suspense fallback={<p>载入条件矩阵…</p>}><WorkbenchPvt presets={presets} graph={p.graph} setup={p.setup} cells={p.projectCells??[]} cellId={p.projectCell} managed={managed} parallelism={parallelism} selected={selectedPvt} onSelect={setSelectedPvt}/></Suspense>}

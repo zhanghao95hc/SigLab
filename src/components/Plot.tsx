@@ -2,6 +2,7 @@ import { memo, useContext, useEffect, useId, useRef, useState } from 'react';
 import { LinkedPlotCursor } from './LinkedPlots';
 import type { Point } from '../models';
 import { displayWaveWindow, nearestWavePoint, waveMetadata } from '../waveDisplay';
+import { observeElementWidth } from '../observeElementWidth';
 export type Series = { label: string; color: string; points: Point[]; dashed?: boolean };
 // Cursor movement does not change trace geometry. Keep long FFT paths out of that render work.
 const Trace = memo(function Trace({ trace, xmin, xmax, ymin, ymax, w, h }: { trace: Series; xmin: number; xmax: number; ymin: number; ymax: number; w: number; h: number }) {
@@ -17,7 +18,7 @@ export function Plot({ series, xLabel, yLabel, xDomain, yDomain, xTicks, yTicks,
   const pinned = linked ? shared !== undefined : localPinned;
   const cursorId = useId();
   const ref = useRef<HTMLDivElement>(null), [width, setWidth] = useState(760);
-  useEffect(() => { const observer = new ResizeObserver(entries => setWidth(Math.round(entries[0].contentRect.width))); if (ref.current) observer.observe(ref.current); return () => observer.disconnect(); }, []);
+  useEffect(() => observeElementWidth(ref.current,width=>setWidth(Math.round(width))), []);
   useEffect(() => { setPinned(false); setHover(null); setCursor(.5); }, [title]);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const s of series) { const bounds=waveMetadata(s.points);minX=Math.min(minX,bounds.minX);maxX=Math.max(maxX,bounds.maxX);minY=Math.min(minY,bounds.minY);maxY=Math.max(maxY,bounds.maxY); }

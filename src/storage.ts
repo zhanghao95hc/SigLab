@@ -40,7 +40,7 @@ export function validateExperiments(value: unknown): Experiment[] {
     return { id: r.id, lesson: r.lesson, at: r.at, note: r.note, modelVersion: r.modelVersion, params,...(snapshot?{snapshot}:{}) };
   });
 }
-export function download(name: string, content: string, type: string) {
+export function download(name: string, content: string, type: string, ownerDocument:Document=document) {
   const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement('a'); link.href = url; link.download = name; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+  const link = ownerDocument.createElement('a'); link.href = url; link.download = name; ownerDocument.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
 }

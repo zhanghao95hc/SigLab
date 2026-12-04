@@ -3,7 +3,13 @@ import { SchematicSelectionActions } from './SchematicSelectionActions';
 import { WorkbenchResources } from './WorkbenchResources';
 import { calculatorExample, calculatorExamples, type CalculatorExample } from '../calculatorExamples';
 import { foldedWorkbenchSetup } from '../foldedWorkbench';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy,Suspense,useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useResultBrowserWindow } from '../useResultBrowserWindow';
+import { ResultBrowser,type ResultView } from './ResultBrowser';
+import type { ResolvedTimingWindow } from '../workbenchTiming';
+import type { CalcDefinition } from '../waveCalculationSpec';
+import { defaultResultBrowserSettings,resultBrowserSettingsKey,validateResultBrowserSettings } from '../resultBrowserSettings';
 import { Tag, Activity, Calculator, CircuitBoard, FolderOpen, Settings2, TerminalSquare, SlidersHorizontal, Play, Focus, PanelLeft, PanelRight, MousePointer2, Cable, Hand, Undo2, Redo2, ZoomIn, ZoomOut, Maximize2, Crosshair } from 'lucide-react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { compileSchematic, deviceNames, localPins, newDevice, parseEngineering, pins, pinKey, schematicExample, validateSchematic, validLabelName } from '../schematic';
@@ -42,7 +48,7 @@ import type { WorkbenchProject as Project } from '../workbenchProject';
 import { WorkbenchWaveforms } from './WorkbenchWaveforms';
 import { WorkbenchSramReadout } from './WorkbenchSramReadout';
 import { defaultExperiment, schematicDesignKey, resultMatchesCircuit, validateExperiment, withExperimentOutputs } from '../workbenchExperiment';
-import type { ExperimentSetup, WorkbenchRun } from '../workbenchExperiment';
+import type { ExperimentSetup, WorkbenchRun,OutputSpec } from '../workbenchExperiment';
 import { defaultOutput } from '../workbenchWaveforms';
 import { boxSelection, copySelection, deleteSelection, selectionBounds, transformSelection } from '../workbenchEditing';
 import { defaultWorkspaceLayout, validateWorkspaceLayout } from '../workbenchLayout';
@@ -54,6 +60,7 @@ import '../schematic.css';
 import '../workbench-workspace.css';
 
 type Tool = 'select' | 'wire' | 'place' | 'pan' | 'label' | 'probe' | 'differential';
+const ResultBatchBrowser=lazy(()=>import('./ResultBatchBrowser').then(m=>({default:m.ResultBatchBrowser})));
 type Selection = { kind: 'device' | 'wire' | 'label'; id: string } | null;
 function sramAssistEnabled(dc: string) {
  try { return parseEngineering(dc) > .9; } catch { return false; }
@@ -109,6 +116,13 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  const [drawer,setDrawer]=useState<'library'|'properties'|null>(null);
  const [showFiles,setShowFiles]=useState(false),[showLayout,setShowLayout]=useState(false),[showResources,setShowResources]=useState(false);
  const [pane,setPane]=useState<WorkspaceView>('editor');
+ const resultWindow=useResultBrowserWindow();
+ const [resultSettings,setResultSettings]=useStoredSessionState('@workbench-results',resultBrowserSettingsKey,defaultResultBrowserSettings,validateResultBrowserSettings);
+ const [resultView,setResultView]=useState<ResultView>('plot'),[followLatest,setFollowLatest]=useState(true),[pinnedRun,setPinnedRun]=useState<WorkbenchRun|null>(null),[pinnedResult,setPinnedResult]=useState<CircuitResult|null>(null);
+ const [batchesVisited,setBatchesVisited]=useState(false);
+ const [browserFocus,setBrowserFocus]=useState<{at:string;id:string}>();
+ const [browserLocation,setBrowserLocation]=useState<{at:string;id:string;outputId?:string;calculationId?:string;window?:ResolvedTimingWindow;marker?:number;output?:OutputSpec;definition?:CalcDefinition;measurement?:{label:string;value:number|null;unit:string;status:string;lower?:string;upper?:string}}>();
+ const [temporaryOutputs,setTemporaryOutputs]=useState<{at:string;items:OutputSpec[]}|null>(null);
  const [calculatorDraft,setCalculatorDraft]=useState<{id:string;formula:string;name:string;resultAt:string;analysis:'ac'|'dc'|'tran'}>();
  const [visited,setVisited]=useState<Partial<Record<WorkspaceView,boolean>>>({});
  const [docksEngaged,setDocksEngaged]=useState(false);
@@ -118,10 +132,23 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  const displayMode=!frame&&pane==='calculator'?'waveforms':!frame&&pane==='plot'?plotMode:'schematic';
  const drawingVisible=!!frame||pane==='editor'||pane==='plot'&&displayMode!=='waveforms';
  function openPane(next:WorkspaceView){
+  setDrawer(null);setShowFiles(false);setShowLayout(false);
+  if(next==='plot'||next==='calculator'){
+   setResultView(next);setVisited(v=>({...v,[next]:true}));
+   resultWindow.open(resultSettings.placement==='inline');
+   if(resultSettings.placement==='inline')setPane(next);
+   return;
+  }
   if(next!==pane)requestAnimationFrame(()=>document.querySelector('.sch-app')?.scrollIntoView({block:'start',behavior:'instant'}));
   setPane(next);setVisited(v=>v[next]?v:{...v,[next]:true});
-  setDrawer(null);setShowFiles(false);setShowLayout(false);
  }
+ function showResultView(next:ResultView){setResultView(next);if(next==='batches')setBatchesVisited(true);if(next==='calculator')setVisited(v=>({...v,calculator:true}));if(resultWindow.mode==='embedded')setPane(next==='calculator'?'calculator':'plot');}
+ function prepareResults(next:ResultView='plot'){
+  if(!resultSettings.autoOpen)return;
+  setFollowLatest(true);setPinnedRun(null);setTemporaryOutputs(null);showResultView(next);
+  setVisited(v=>({...v,plot:true}));resultWindow.open(resultSettings.placement==='inline');
+ }
+ useEffect(()=>{if(resultWindow.mode==='embedded')setPane(resultView==='calculator'?'calculator':'plot');else if(resultWindow.mode==='popup'||resultWindow.mode==='closed')setPane(v=>v==='plot'||v==='calculator'?'editor':v);},[resultWindow.mode]);
  const drawerTrigger=useRef<HTMLButtonElement|null>(null);
  const connection=useSpiceConnection();
  useEffect(()=>{
@@ -238,6 +265,26 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  const viewedRun=runs.find(run=>run.result&&run.result.at===result?.at&&run.result.netlist===result.netlist);
  const stale = useMemo(()=>!!result && !resultMatchesCircuit(graph,result),[graph,result]);
  const calculatorSnapshot=specSnapshot??(stale||configurationMismatch?viewedRun:undefined);
+ const selectedBrowserRun=!followLatest&&pinnedRun?(runs.find(r=>r.id===pinnedRun.id)??pinnedRun):null;
+ const browserResult=selectedBrowserRun?(selectedBrowserRun.result??pinnedResult):result;
+ const browserStale=!!browserResult&&!resultMatchesCircuit(graph,browserResult);
+ const browserSnapshot=selectedBrowserRun?.result?selectedBrowserRun:selectedBrowserRun?runs.find(r=>r.result?.at===browserResult?.at):calculatorSnapshot??(failure?viewedRun:undefined);
+ const browserFrozen=!!browserSnapshot;
+ const location=browserLocation?.at===browserResult?.at?browserLocation:undefined;
+ const browserOutputs=temporaryOutputs&&temporaryOutputs.at===browserResult?.at?temporaryOutputs.items:browserSnapshot?(browserSnapshot.setup?.outputs??(location?.output?[location.output]:[])):(configurationMismatch?[]:testSetup.outputs);
+ const sourceCalculations=browserSnapshot?(browserSnapshot.calculatorNotes?.definitions??browserSnapshot.setup?.calculations??[]):configurationMismatch?[]:testSetup.calculations??[];
+ const browserCalculations=useMemo(()=>location?.definition&&!sourceCalculations.some(d=>d.id===location.definition!.id)?[...sourceCalculations,location.definition]:sourceCalculations,[sourceCalculations,location?.definition]);
+ const browserFailure=selectedBrowserRun?(selectedBrowserRun.state==='failed'?selectedBrowserRun.error||'求解失败':''):failure;
+ function inspectBrowserRun(run:WorkbenchRun){setPinnedResult(run.result??browserResult);setPinnedRun(run);setFollowLatest(false);setTemporaryOutputs(null);inspectRun(run,false,true);showResultView(run.result?'plot':'logs');}
+ function setBrowserOutputs(items:OutputSpec[]){if(browserFrozen||browserStale||configurationMismatch){if(browserResult)setTemporaryOutputs({at:browserResult.at,items});}else{setTemporaryOutputs(null);setTestSetup(v=>withExperimentOutputs(v,items));}}
+ function addBrowserSignal(kind:'voltage'|'current'|'mos',node:string){
+  if(!browserResult)return;
+  const existing=browserOutputs.find(o=>o.kind===kind&&o.positive===node&&(kind!=='voltage'||!o.negative||o.negative==='0'));
+  if(existing){setBrowserOutputs(browserOutputs.map(o=>o.id===existing.id?{...o,enabled:true}:o));setBrowserFocus({at:browserResult.at,id:existing.id});}
+  else if(browserOutputs.length<12){const output={...defaultOutput(node,crypto.randomUUID()),kind,reference:kind==='mos'?'gm':'',display:kind==='mos'?'real':'mag'} as OutputSpec;output.label=kind==='voltage'?'V('+node+')':kind==='current'?'I('+node+')':node+' · gm';setBrowserOutputs([...browserOutputs,output]);setBrowserFocus({at:browserResult.at,id:output.id});}
+  else setMessage('观察列表最多 12 项，请先移除不需要的信号。');
+  showResultView('plot');
+ }
  const selectedDevice = selected?.kind === 'device' ? graph.devices.find(d => d.id === selected.id) : undefined;
  const selectedDefinition = selectedDevice?.cell ? graph.definitions?.find(d=>d.id===selectedDevice.cell) : undefined;
  const selectedMosDimensions=selectedDevice&&['NMOS','PMOS'].includes(selectedDevice.kind)?mosDimensions(selectedDevice):null;
@@ -695,7 +742,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
   commit(next);clearNetHighlight();cancel();setSelected(null);setSelectionIds([]);setMosPath(null);setTestSetup(setup);setProbe('');fit(next);
   setMessage('已载入该点电路与测试条件，扫描已关闭，可单点复现。');
  }
- function restoreRun(run:WorkbenchRun){try{openPane('editor');const restored=runTestbench(run);loadPoint(restored.graph,restored.setup);applyRun(run);}catch(e){setMessage((e as Error).message);}}
+ function restoreRun(run:WorkbenchRun){try{openPane('editor');const restored=runTestbench(run);loadPoint(restored.graph,restored.setup);applyRun(run);setPinnedRun(null);setPinnedResult(null);setFollowLatest(true);setTemporaryOutputs(null);setBrowserLocation(undefined);}catch(e){setMessage((e as Error).message);}}
  function recordRun(run:WorkbenchRun){
   const provenance=run.provenance??run.result?.provenance;
   const frozen:WorkbenchRun={...run,...(provenance?{provenance,buildId:run.buildId??provenance.buildId,courseVersion:run.courseVersion??provenance.courseVersion}:{})};
@@ -742,11 +789,13 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  function zoom(factor: number) { setView(previous => zoomView(previous, factor)); }
  async function runCalculatorExample(id:CalculatorExample){
   if(busy||!savedHistory.loaded||frame)return;
+  prepareResults('calculator');
   const {graph:exampleGraph,setup}=calculatorExample(id);
   loadPoint(exampleGraph,setup);setSpecSnapshotId(null);setResult(null);setMessage('已载入计算器实例 · '+calculatorExamples[id].title);
-  await simulate(exampleGraph,setup,calculatorExamples[id].title);
+  await simulate(exampleGraph,setup,calculatorExamples[id].title,'calculator');
  }
- async function simulate(source=graph,config=configurationMismatch?undefined:testSetup,label='快捷') {
+ async function simulate(source=graph,config=configurationMismatch?undefined:testSetup,label='快捷',presentation:ResultView='plot') {
+  prepareResults(presentation);
   const snapshot=structuredClone(source),setup=config&&structuredClone(config); setBusy(true); setFailure(''); setLog(null); setAttemptProvenance(undefined);setAttemptAt(new Date().toISOString());
   try { const response = await postSimulation<CircuitResult>('/api/schematic', { graph: snapshot }); recordRun({id:crypto.randomUUID(),label:`${label} ${response.analysis.kind.toUpperCase()}`,point:'快捷配置',setup,at:response.at,state:'done',result:response}); }
   catch (e) {
@@ -782,7 +831,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  const stressCell = graph.devices.find(device => device.id === weakWriteCell && device.cell === 'sl_sram_6t');
  const weakWrite = stressCell?.instanceValues?.['MAL.w'] === weakWriteWidth && stressCell.instanceValues['MAR.w'] === weakWriteWidth;
  const customAccessWidths = !weakWrite && (stressCell?.instanceValues?.['MAL.w'] !== undefined || stressCell?.instanceValues?.['MAR.w'] !== undefined);
- return <div className={`sch-app ${focused?'is-focused':''}`} data-hierarchy={!!frame} data-pane={pane} data-files-open={showFiles} data-layout-open={showLayout} onKeyDown={e => {
+ return <div className={`sch-app ${focused?'is-focused':''}`} onClickCapture={e=>{const target=e.target as Element;if(target.closest?.('.result-browser-shell'))return;const button=target.closest?.('button');if(button&&!button.disabled&&button.getAttribute('role')!=='tab'&&/^(?:[▶\s]*运行|载入并运行|补跑|继续批次|追加所选条件)/.test(button.textContent?.trim()??''))prepareResults();}} data-hierarchy={!!frame} data-pane={pane} data-files-open={showFiles} data-layout-open={showLayout} onKeyDown={e => {
   if (e.key === 'Escape' && rightDrag.current) { e.preventDefault(); rightDrag.current.cancelled = true; setZoomBox(null); return; }
   if (e.key === 'Escape') {
    clearNetHighlight();
@@ -813,7 +862,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
     <div className="wb-head-actions"><button aria-expanded={showResources} onClick={()=>setShowResources(v=>!v)}>资源</button><button aria-controls="workbench-files" aria-expanded={showFiles} onClick={()=>{setShowFiles(v=>!v);setShowLayout(false);}}><FolderOpen size={15}/>文件</button><button onClick={()=>setShowProject(true)} aria-haspopup="dialog">工程</button>
     <button aria-expanded={showLayout} aria-controls="workbench-layout-options" onClick={()=>{setShowLayout(v=>!v);setShowFiles(false);}}><Settings2 size={15}/>布局</button></div></div>
    <div className="sch-filebar" id="workbench-files" hidden={!showFiles}><label>电路名称<input aria-label="电路名称" value={graph.title} maxLength={100} onChange={e => commit({ ...graph, title: e.target.value })}/></label><button onClick={() => example('blank')}>新建</button><button onClick={() => { try { download('signal-lab-circuit.json', JSON.stringify(validateSchematic(graph), null, 2), 'application/json'); } catch (e) { setMessage(String(e)); } }}>导出电路</button><button onClick={() => fileInput.current?.click()}>导入电路</button><input ref={fileInput} hidden type="file" accept=".json" onChange={e => { void importFile(e.target.files?.[0]); e.target.value = ''; }}/></div>
-   <div id="workbench-layout-options" hidden={!showLayout} className="wb-layout-options" role="group" aria-label="工作区布局选项"><label>工作区<select aria-label="工作区视图" value={pane==='plot'?plotMode:'schematic'} onChange={e=>{const mode=e.target.value as typeof layout.mode;setStackRequested(mode==='stack');setLayout(v=>({...v,mode}));openPane(mode==='schematic'?'editor':'plot');}}><option value="schematic">仅原理图</option><option value="waveforms">仅波形</option><option value="split">电路与波形分屏</option><option value="stack">电路与波形上下排列</option></select></label><button onClick={()=>{setLayout(defaultWorkspaceLayout);setDocksEngaged(false);openPane('editor');}}>复位工作区布局</button></div>
+   <div id="workbench-layout-options" hidden={!showLayout} className="wb-layout-options" role="group" aria-label="工作区布局选项"><label>结果显示<select aria-label="结果显示方式" value={resultSettings.placement} onChange={e=>{const placement=e.target.value as 'popup'|'inline';setResultSettings(v=>({...v,placement}));if(resultWindow.mode!=='closed'){if(placement==='inline')resultWindow.embed();else resultWindow.open();}}}><option value="popup">独立结果窗口</option><option value="inline">内嵌工作区</option></select></label><label>工作区<select aria-label="工作区视图" value={pane==='plot'?plotMode:'schematic'} onChange={e=>{const mode=e.target.value as typeof layout.mode;setStackRequested(mode==='stack');setLayout(v=>({...v,mode}));openPane(mode==='schematic'?'editor':'plot');}}><option value="schematic">仅原理图</option><option value="waveforms">仅波形</option><option value="split">电路与波形分屏</option><option value="stack">电路与波形上下排列</option></select></label><button onClick={()=>{setLayout(defaultWorkspaceLayout);setDocksEngaged(false);openPane('editor');}}>复位工作区布局</button></div>
    <div className="wb-command-row"><nav className="wb-tool-views" aria-label="工作台工具">{workspaceViews.map(({id,label,icon:Icon})=><button key={id} aria-pressed={pane===id} onClick={()=>openPane(id)}><Icon size={16} aria-hidden="true"/>{label}</button>)}</nav>
    <div className="wb-run-strip"><span role="status" className="wb-engine-state" title={failure||undefined} data-ready={connection.status==='ready'}>{busy?'求解中':failure?'求解失败':stale&&result?'历史结果':result?'结果就绪':connection.status==='ready'?'ngspice 就绪':connection.status==='checking'?'检查引擎…':'引擎未连接'}</span><button className="wb-quick-run" disabled={busy||!savedHistory.loaded||!!compiled.errors.length} onClick={()=>void simulate()} aria-label="运行快捷仿真" title="使用原理图中的分析设置运行 ngspice"><Play size={14}/>{busy?'运行中':'运行 '+graph.analysis.kind.toUpperCase()}</button></div></div>
   </header>}
@@ -910,8 +959,39 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
   </details>}
   </div>
   {!frame&&<><div className="wb-splitter" role="separator" aria-label="电路与波形分屏比例" aria-orientation="vertical" aria-valuemin={35} aria-valuemax={65} aria-valuenow={liveRatio??layout.ratio} tabIndex={0} onPointerDown={e=>{e.preventDefault();resizing.current=true;e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(resizing.current&&workspace.current){const r=workspace.current.getBoundingClientRect();setLiveRatio(Math.round(Math.max(35,Math.min(65,(e.clientX-r.left)/r.width*100))));}}} onPointerUp={()=>{resizing.current=false;if(liveRatio!==null)setLayout(v=>({...v,ratio:liveRatio}));setLiveRatio(null);}} onPointerCancel={()=>{resizing.current=false;setLiveRatio(null);}} onKeyDown={e=>{e.stopPropagation();if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();setLayout(v=>({...v,ratio:e.key==='Home'?35:e.key==='End'?65:Math.max(35,Math.min(65,v.ratio+(e.key==='ArrowRight'?1:-1)))}));}}}><span/></div>
-  {visited.simulation&&<WorkbenchSimulation onShowPlot={()=>openPane('plot')} hidden={pane!=='simulation'} projectCells={work.project?.cells} key={work.project?.active??'legacy'} projectCell={work.project?.active} cellTests={work.working?.tests} onCellTests={work.project?work.setTests:undefined} graph={graph} setup={testSetup} onSetup={setTestSetup} solverSlots={connection.queue?.slots} recommendedParallelism={connection.recommendedParallelism} busy={busy||!savedHistory.loaded} onBusy={setBusy} onGraph={commit} onRun={recordRun} runs={runs} onSelectRun={inspectRun} onRestoreRun={restoreRun} onLoadPoint={loadPoint} historyStatus={savedHistory.status} activeRunId={savedHistory.history.activeId} onCompare={setReferenceRun} comparisonId={referenceRun?.id}/>}
-  {(visited.plot||visited.calculator)&&<WorkbenchWaveforms requestedDraft={calculatorDraft} panel={pane==='plot'||pane==='calculator'?pane:null} calculatorOpened={!!visited.calculator} onPanel={openPane} calculations={calculatorSnapshot?(calculatorSnapshot.calculatorNotes?.definitions??calculatorSnapshot.setup?.calculations??[]):configurationMismatch?[]:testSetup.calculations??[]} onCalculations={calculations=>{setTestSetup(v=>({...v,calculations}));if(viewedRun)savedHistory.saveCalculations(viewedRun.id,calculations);}} busy={busy||!savedHistory.loaded||!!frame} onExample={id=>void runCalculatorExample(id)} outputsOpen={outputEditorUsed&&layout.outputsOpen} onOutputsOpen={outputsOpen=>{setOutputEditorUsed(true);setLayout(v=>({...v,outputsOpen}));}} result={result} outputs={specSnapshot?.setup?.outputs??(configurationMismatch?[]:testSetup.outputs)} frozenSpecs={!!specSnapshot} onLiveSpecs={()=>setSpecSnapshotId(null)} configurationMismatch={configurationMismatch} onOutputs={outputs=>setTestSetup(v=>withExperimentOutputs(v,outputs))} nodes={compiled.nodes} mosPaths={compiled.mosDevices.map(m=>m.path)} onMos={(path,jump)=>{if(jump)locateDevice(path.split('/')[0]);setMosPath(path);}} sources={graph.devices.filter(d=>d.kind==='V').map(d=>d.id)} probeNode={resultNode||compiled.nodes.at(-1)} onProbe={probeFromOutput} onLocateSource={id=>{if(!stale)locateDevice(id);}} reference={referenceRun?.result} referenceLabel={referenceRun?.label} history={runs} stale={stale}/>}
+  {visited.simulation&&<WorkbenchSimulation onPrepareRun={()=>prepareResults()} autoResults={resultSettings.autoOpen} onAutoResults={autoOpen=>setResultSettings(v=>({...v,autoOpen}))} onShowPlot={()=>openPane('plot')} hidden={pane!=='simulation'} projectCells={work.project?.cells} key={work.project?.active??'legacy'} projectCell={work.project?.active} cellTests={work.working?.tests} onCellTests={work.project?work.setTests:undefined} graph={graph} setup={testSetup} onSetup={setTestSetup} solverSlots={connection.queue?.slots} recommendedParallelism={connection.recommendedParallelism} busy={busy||!savedHistory.loaded} onBusy={setBusy} onGraph={commit} onRun={recordRun} runs={runs} onSelectRun={(run,jump)=>{inspectBrowserRun(run);if(jump)resultWindow.open(resultSettings.placement==='inline');}} onRestoreRun={restoreRun} onLoadPoint={loadPoint} historyStatus={savedHistory.status} activeRunId={savedHistory.history.activeId} onCompare={setReferenceRun} comparisonId={referenceRun?.id}/>}
+  <div className="wb-result-inline" hidden={resultWindow.mode!=='embedded'} ref={resultWindow.mount}/>
+  <div hidden ref={resultWindow.parking}/>
+  {createPortal(<ResultBrowser mode={resultWindow.mode} blocked={resultWindow.blocked} view={resultView} onView={showResultView}
+   onClose={resultWindow.close} onPopup={()=>{setResultSettings(v=>({...v,placement:'popup'}));resultWindow.open();}}
+   onEmbed={()=>{setResultSettings(v=>({...v,placement:'inline'}));resultWindow.embed();}}
+   onMain={()=>{openPane('editor');resultWindow.focusMain();}}
+   busy={busy} failure={browserFailure} result={browserResult} runs={runs}
+   activeId={selectedBrowserRun?.id??viewedRun?.id} onRun={inspectBrowserRun} follow={followLatest}
+   onFollow={follow=>{if(!follow&&!pinnedRun){setPinnedRun(viewedRun??null);setPinnedResult(browserResult);}setFollowLatest(follow);if(follow){setPinnedRun(null);setTemporaryOutputs(null);}}}
+   outputs={browserOutputs} onSignal={addBrowserSignal}>
+   {temporaryOutputs&&browserFrozen&&<p className="rb-notice">临时探针只用于当前结果视图，原运行的验收目标保持只读。</p>}{location?.measurement&&<p className="rb-notice" role="status">原批次测量 · {location.measurement.label} · {formatMosValue(location.measurement.value,location.measurement.unit)} · {({pass:'通过',fail:'未通过',unavailable:'不可判定',info:'未设目标'} as Record<string,string>)[location.measurement.status]??location.measurement.status} · 目标 {location.measurement.lower||'不限'} ～ {location.measurement.upper||'不限'}</p>}<WorkbenchWaveforms requestedDraft={calculatorDraft} requestedFocus={browserFocus} requestedLocation={browserLocation}
+    panel={resultWindow.mode==='closed'||resultView==='logs'||resultView==='batches'?null:resultView}
+    calculatorOpened={!!visited.calculator} onPanel={showResultView} calculations={browserCalculations}
+    onCalculations={calculations=>{if(!browserFrozen&&!browserStale)setTestSetup(v=>({...v,calculations}));const run=selectedBrowserRun??viewedRun;if(run)savedHistory.saveCalculations(run.id,calculations);}}
+    busy={(!selectedBrowserRun&&busy)||!savedHistory.loaded||!!frame} onExample={id=>void runCalculatorExample(id)}
+    outputsOpen={outputEditorUsed&&layout.outputsOpen} onOutputsOpen={outputsOpen=>{setOutputEditorUsed(true);setLayout(v=>({...v,outputsOpen}));}}
+    result={browserResult} outputs={browserOutputs} frozenSpecs={browserFrozen}
+    onLiveSpecs={()=>{setSpecSnapshotId(null);setPinnedRun(null);setFollowLatest(true);setTemporaryOutputs(null);}}
+    configurationMismatch={!browserFrozen&&configurationMismatch} onOutputs={setBrowserOutputs}
+    nodes={browserResult?.nodes??compiled.nodes} mosPaths={browserResult?.mosOperatingPoints.map(m=>m.path)??compiled.mosDevices.map(m=>m.path)}
+    onMos={(path,jump)=>{if(jump&&!browserStale){locateDevice(path.split('/')[0]);setMosPath(path);openPane('editor');resultWindow.focusMain();}}}
+    sources={browserResult?.branchCurrents?.sources??graph.devices.filter(d=>d.kind==='V').map(d=>d.id)}
+    probeNode={browserResult?.nodes.includes(resultNode??'')?resultNode:browserResult?.nodes.at(-1)??compiled.nodes.at(-1)}
+    onProbe={(node,negative,jump)=>{if(!browserStale){probeFromOutput(node,negative,jump);if(jump){openPane('editor');resultWindow.focusMain();}}}}
+    onLocateSource={id=>{if(!browserStale){locateDevice(id);openPane('editor');resultWindow.focusMain();}}}
+    reference={referenceRun?.result} referenceLabel={referenceRun?.label} history={runs} stale={browserStale}/>
+   {batchesVisited&&<div hidden={resultView!=='batches'}><Suspense fallback={<p>载入批次结果…</p>}><ResultBatchBrowser active={resultView==='batches'&&resultWindow.mode!=='closed'} cellId={work.project?.active??null} onSettings={()=>{openPane('simulation');resultWindow.focusMain();}} onRun={(run,selection)=>{savedHistory.record(run);inspectBrowserRun(run);if(selection){setBrowserLocation({...selection,at:run.result?.at??run.at,id:crypto.randomUUID()});showResultView(selection.calculationId?'calculator':'plot');setVisited(v=>({...v,calculator:!!selection.calculationId||v.calculator}));}}}/></Suspense></div>}
+   {resultView==='logs'&&<section className="rb-raw" aria-label="结果网表与日志">
+    {browserResult&&<details open><summary>本次原始网表 · {browserResult.analysis.kind.toUpperCase()}</summary><pre tabIndex={0}>{browserResult.netlist}</pre></details>}
+    <SpiceLog lesson="workbench-results" provenance={selectedBrowserRun?.provenance??(browserFailure?attemptProvenance:browserResult?.provenance)} log={browserFailure?(selectedBrowserRun?.log??log):browserResult?.log??null} at={selectedBrowserRun?.at??(browserFailure?attemptAt:browserResult?.at??'')} busy={busy&&!selectedBrowserRun} failed={!!browserFailure} stale={false}/>
+   </section>}
+  </ResultBrowser>,resultWindow.host)}
   </>}
   </div>
   {contextMenu&&<div className="wb-context-layer" onPointerDown={()=>setContextMenu(null)}><div className="wb-context-menu" ref={menu} role="menu" aria-label="原理图编辑菜单" style={{left:contextMenu.x,top:contextMenu.y}} onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();setContextMenu(null);svg.current?.focus({preventScroll:true});}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const items=[...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')],i=items.indexOf(document.activeElement as HTMLButtonElement);items[(i+(e.key==='ArrowDown'?1:items.length-1))%items.length]?.focus();}}}>{[{name:'复制所选',key:'C',action:duplicate,disabled:!selectionIds.length},{name:'镜像所选',key:'M',action:mirror,disabled:!selectionIds.length},{name:'旋转所选',key:'R',action:rotate,disabled:!selectionIds.length},{name:'删除所选',key:'Del',action:remove,disabled:!selected},{name:'撤销',key:'Ctrl Z',action:undo,disabled:!past.length},{name:'重做',key:'Ctrl Y',action:redo,disabled:!future.length},{name:'适配图纸',key:'F',action:()=>fit(),disabled:false}].map(item=><button role="menuitem" key={item.name} disabled={item.disabled} onClick={()=>{setContextMenu(null);item.action();svg.current?.focus({preventScroll:true});}}>{item.name}<kbd>{item.key}</kbd></button>)}</div></div>}

@@ -1,6 +1,6 @@
 {
   "name": "signal-lab",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -22,6 +22,8 @@
     "test:spice": "node --test tests/*.integration.ts",
     "test:monte-ui": "node scripts/test-ui-all.mjs --suite=monte",
     "test:performance-ui": "node scripts/test-ui-all.mjs --suite=performance",
+    "test:results-ui": "node scripts/test-result-browser-ui.mjs",
+    "test:results-batches-ui": "node scripts/test-result-batches-ui.mjs",
     "build:verify": "node scripts/build-manifest.mjs",
     "test:release": "node --test scripts/test-build-manifest.mjs && node scripts/test-launcher.mjs",
     "test:ui:all": "node scripts/test-ui-all.mjs",

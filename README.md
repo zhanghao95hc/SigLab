@@ -21,7 +21,7 @@ npm run dev
 
 ## 第一次使用
 
-从 **01 指标与仿真入门** 的“原理讲解”读一个 RC 阶跃，再到“交互实验”改变时间常数。在工作台打开“器件库”，载入 **RC 低通 / 阶跃**，点击 **运行**。结果就绪后点 **Plot 波形** 读曲线，或打开 **计算器** 用游标测量。想查看求解器输出时，打开 **结果与日志**。
+从 **01 指标与仿真入门** 的“原理讲解”读一个 RC 阶跃，再到“交互实验”改变时间常数。在工作台打开“器件库”，载入 **RC 低通 / 阶跃**，在 **仿真设置 → 观察波形** 选择节点、表达方式和测量目标，点击 **运行**。默认会打开独立的 **Result Browser 结果浏览器**，在其中缩放波形、移动游标、计算表达式、做 FFT 或查看幅值分布与批次统计。[操作说明](docs/workbench-workspace.md#结果浏览器)
 
 每章提供基础、验证和拓展路线，先读当前步骤的目标与前置知识。用“保存当前完整实验”保存参数、测试设置和页面位置；“恢复完整实验”可回到原测试台。开关电容建立误差和输入噪声的真实仿真结果可送入联合采集预算，保留原测量窗口和结果来源。
 
@@ -45,6 +45,8 @@ npm run dev
 
 <details>
 <summary>课程更新与版本沿革</summary>
+
+0.17.0 增加独立结果浏览器和运行前观察波形设置。结果窗口共用原始向量，可查看历史快照、波形与计算器、FFT、幅值直方图 / CDF、扫参与 PVT / 蒙特卡洛批次，以及原始网表和日志。窗口可关闭重开或切换为内嵌显示，保留本次会话的游标、缩放和工具草稿；浏览器拦截弹窗时自动回退为内嵌界面。
 
 0.16.0 增加完整项目归档、统一仿真版本记录、课程完整实验恢复、测量结果回传预算、共享物理失配样本和资源预算。生产构建附带源码与资源校验清单，测试入口和 Windows/Linux CI 使用锁定依赖与独立数据目录。完整备份和运行边界见[工作区与历史](docs/workbench-workspace.md)，开发检查命令见下文。
 
@@ -294,11 +296,17 @@ npm.cmd run test:ui:install
 npm.cmd run build
 npm.cmd run test:release
 npm.cmd run test:ui:all
+npm.cmd run test:results-ui
+npm.cmd run test:results-batches-ui
 ```
 
 各个 npm UI 测试入口也使用同一隔离运行器，例如 `npm.cmd run test:monte-ui` 会自动启动仅供该套测试使用的本地服务。如需测试已运行的同构建服务，可显式传入地址，例如 `npm.cmd run test:monte-ui -- http://127.0.0.1:5270`。
 
 默认使用随 Playwright 安装的 Chromium。Windows 上也可设置 `$env:SIGNAL_LAB_UI_BROWSER = 'msedge'` 使用已安装的 Edge。只运行一套时可用 `npm.cmd run test:ui:all -- --suite=monte`，多个套件用逗号分隔。统一运行器为每套场景创建独立端口和临时仿真数据目录，报告、日志和截图保存在 `.runtime/ui-check-*/`。CI 配置位于 [验证流程](.github/workflows/verify.yml)，覆盖 Windows 和 Linux。
+
+`test:results-ui` 另行验证默认独立窗口：预设输出、真实求解、窗口缩放、游标、计算器派生曲线、FFT、分布 CSV、历史快照和弹窗拦截回退。它使用独立服务与浏览器配置，报告默认写入系统临时目录；指定 `ARTIFACT_DIR` 时需位于仓库之外。原有七套场景选择产品支持的内嵌显示偏好，独立窗口行为由此专用套件覆盖。
+
+`test:results-batches-ui` 使用真实 RC 扫参、蒙特卡洛和双测试台 / 双条件 PVT，检查批次分组、无效样本、冻结表达式与测量窗口回跳、隐藏时停止轮询及窄屏显示；同样采用独立服务和仓库外产物目录。
 
 `npm.cmd run build:verify` 核对源码指纹、依赖锁、入口及全部网页产物。生产启动器和桌面打包会检查构建清单。源码启动器可用 `node scripts/launch.mjs --port=5174` 选择端口，遇到旧构建服务时会显示实际构建和当前构建。Windows 与 macOS 包内的 `release-inputs.json` 记录三方运行时、SHA-256 和许可证位置。
 

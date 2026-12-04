@@ -16,11 +16,13 @@ import { WavePlot } from './WorkbenchWavePlot';
 import './wave-calculator.css';
 
 type Props={
+ onDerived?:(result:CalcResult)=>void;
+ requestedCalculation?:{at:string;id:string;calculationId?:string};
  requestedDraft?:{id:string;formula:string;name:string;resultAt:string;analysis:CalcDefinition['analysis']};
  result:CircuitResult|null;definitions:CalcDefinition[];setDefinitions:(items:CalcDefinition[])=>void;readOnly:boolean;
  onExample:(id:CalculatorExample)=>void;busy:boolean;cursors:[number,number];range:[number,number];axisUnit:string;
  active:number;setActive:(i:number)=>void;onCursor:(x:number)=>void;onLocate:(win:ResolvedTimingWindow)=>void;
- onFullRange:()=>void;onProbe:(kind:"V"|"I",name:string)=>void;probeDisabled:boolean;picking:boolean;onPick:(fn:((formula:string)=>void)|null)=>void;outputs:OutputSpec[];
+ onRange?:(start:number,stop:number)=>void;onFullRange:()=>void;onProbe:(kind:"V"|"I",name:string)=>void;probeDisabled:boolean;picking:boolean;onPick:(fn:((formula:string)=>void)|null)=>void;outputs:OutputSpec[];
 };
 const newDraft=(analysis:CalcDefinition['analysis']):CalcDefinition=>({id:crypto.randomUUID(),name:'',formula:'',analysis,projection:analysis==='ac'?'mag':'real',metric:'last',level:'0'});
 function windowLabel(d:CalcDefinition){
@@ -41,7 +43,8 @@ export function WaveCalculator(p:Props){
  useEffect(()=>{
   if(!p.requestedDraft||p.requestedDraft.resultAt!==result?.at)return;
   setDraft({...newDraft(p.requestedDraft.analysis),...p.requestedDraft});setPreview(null);setWindowMode('all');setNotice('已从选中的网络新建表达式。');
- },[p.requestedDraft]);
+ },[p.requestedDraft,result?.at]);
+ useEffect(()=>{if(p.requestedCalculation?.at!==result?.at||!p.requestedCalculation?.calculationId||!result)return;const d=definitions.find(d=>d.id===p.requestedCalculation!.calculationId);if(d)openResult(evaluateCalculation(result,d));},[p.requestedCalculation?.id,result?.at]);
  const saved=useMemo(()=>canMeasure?matching.map(d=>evaluateCalculation(result!,d)):[],[result,matching,canMeasure]);
  const figures=useMemo(()=>preview?[{id:preview.definition.id,label:preview.definition.name,color:'#67d8cd',points:preview.points}]:[],[preview]);
  const sources=useMemo(()=>{
@@ -55,11 +58,12 @@ export function WaveCalculator(p:Props){
   const start=input.selectionStart??draft.formula.length,end=input.selectionEnd??start;
   const part=space?' '+token+' ':token;
   setDraft(d=>({...d,formula:d.formula.slice(0,start)+part+d.formula.slice(end)}));
-  setNotice('');requestAnimationFrame(()=>{input.focus();input.setSelectionRange(start+part.length,start+part.length);});
+  setNotice('');(input.ownerDocument.defaultView??window).requestAnimationFrame(()=>{input.focus();input.setSelectionRange(start+part.length,start+part.length);});
  }
  function show(value:CalcResult,scroll:boolean){
   setPreview(value);if(value.window)p.onLocate(value.window);
-  if(scroll)requestAnimationFrame(()=>plot.current?.scrollIntoView({block:'nearest'}));
+  p.onDerived?.(value);
+  if(scroll)(plot.current?.ownerDocument.defaultView??window).requestAnimationFrame(()=>plot.current?.scrollIntoView({block:'nearest'}));
  }
  function evaluate(save:boolean){
   if(!canMeasure||!result)return;
@@ -116,7 +120,7 @@ export function WaveCalculator(p:Props){
   {(preview?.points.length||windowMode==='ab')?<div ref={plot} className="calc-evidence">
    <div className="calc-cursors" role="group" aria-label="计算器游标">{(['A','B'] as const).map((l,i)=><button key={l} aria-pressed={p.active===i} data-calc-cursor={l} data-position={p.cursors[i]} onClick={()=>p.setActive(i)}>移动 {l} · {fmt(p.cursors[i],p.axisUnit,6)}</button>)}<button onClick={p.onFullRange}>显示全程</button></div>
    {preview?.points.length?<><div className="calc-readout"><strong>{described!.name}</strong><code>{described!.formula}</code><output>{preview.value===null?'不可用':fmt(preview.value,preview.metricUnit,6)}</output></div>
-   <WavePlot plotId="wb-calculator-plot" title="计算结果波形" traces={figures} unit={preview.unit} domain={p.range} log={kind==='ac'} cursors={p.cursors} active={p.active} onCursor={p.onCursor} focus="" xLabel={kind==='ac'?'频率 / Hz':kind==='tran'?'时间 / s':'扫描量 / '+p.axisUnit} axisUnit={p.axisUnit} annotation={preview.window?{id:described!.id,label:calcMetrics[described!.metric],window:preview.window,marker:preview.marker}:undefined}/>
+   <WavePlot plotId="wb-calculator-plot" title="计算结果波形" traces={figures} unit={preview.unit} domain={p.range} log={kind==='ac'} cursors={p.cursors} active={p.active} onCursor={p.onCursor} onRange={p.onRange} focus="" xLabel={kind==='ac'?'频率 / Hz':kind==='tran'?'时间 / s':'扫描量 / '+p.axisUnit} axisUnit={p.axisUnit} annotation={preview.window?{id:described!.id,label:calcMetrics[described!.metric],window:preview.window,marker:preview.marker}:undefined}/>
    <div className="calc-operands"><small>操作数定位</small>{preview.operands.map(o=><button key={o.kind+o.name} disabled={p.probeDisabled} onClick={()=>p.onProbe(o.kind,o.name)}>{o.kind}({o.name})</button>)}</div>
    {preview.target!==undefined&&<small>相末参考值 · {fmt(preview.target,preview.unit,7)}</small>}
    {preview.message&&<small>{preview.message}</small>}</>:<p>在下方波形图上先后移动 A、B，再点击「计算并绘图」。</p>}

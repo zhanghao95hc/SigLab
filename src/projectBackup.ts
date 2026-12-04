@@ -1,4 +1,5 @@
 import { validatePerformanceReading } from './foldedPerformanceContent.ts';
+import { resultBrowserSettingsKey,validateResultBrowserSettings } from './resultBrowserSettings.ts';
 import { validateCourseMeasurementSettings } from './courseMeasurementSettings.ts';
 import { validateCoursePresetSelection } from './courseValidation.ts';
 import { validatePerformanceConfig } from './foldedPerformance.ts';
@@ -47,6 +48,7 @@ type Validator=(v:unknown)=>unknown;
 const object=(v:unknown)=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('字段应为对象');return v as Record<string,unknown>;};
 const boundedMap=(v:unknown,check:(v:unknown)=>boolean)=>{const r=object(v);if(Object.keys(r).some(k=>!lessonIds.includes(k as typeof lessonIds[number]))||Object.values(r).some(v=>!check(v)))throw Error('章节数据无效');return r;};
 const rules:Record<string,Validator>={
+ [resultBrowserSettingsKey]:validateResultBrowserSettings,
  [acquisitionEvidenceKey]:validateAcquisitionEvidence,
  [physicalSampleLibraryKey]:validatePhysicalSampleLibrary,
  'folded-performance-config-v1':validatePerformanceConfig,

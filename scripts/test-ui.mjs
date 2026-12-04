@@ -1,4 +1,4 @@
-import { playwrightCliPath, uiBrowserArgs, readProjectBackup } from './ui-test-runtime.mjs';
+import { playwrightCliPath, uiBrowserArgs, readProjectBackup, prepareLegacyWorkbenchCode } from './ui-test-runtime.mjs';
 // Exercises the course with the repository Playwright CLI.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,6 +18,7 @@ async function step(name,body){
 }
 try{
  await command(['open',origin+'/#intro',...uiBrowserArgs()]);
+ await command(['run-code',prepareLegacyWorkbenchCode]);
  await step('15 chapters / 60 tabs / 125 diagram steps / 45 A-B experiments',`
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewportSize({width:1440,height:1000});
  let steps=0,topics=0,experiments=0;const ids=['intro','device','mos','bias','folded','opamp','noise','sampling','comparator','dac','sar','architectures','delta','sram','digital'];

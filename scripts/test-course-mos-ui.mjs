@@ -1,4 +1,4 @@
-import { playwrightCliPath, uiBrowserArgs } from './ui-test-runtime.mjs';
+import { playwrightCliPath, uiBrowserArgs, prepareLegacyWorkbenchCode } from './ui-test-runtime.mjs';
 // Exercises real local simulations with the repository Playwright CLI.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,6 +27,7 @@ async function step(name,body){
 }
 try{
  await command(['open',origin+'/#mos',...uiBrowserArgs()]);
+ await command(['run-code',prepareLegacyWorkbenchCode]);
  await step('Common source: principle diagram, real OP, keyboard and popup layout',`
  await page.setViewportSize({width:1600,height:1050});await go('mos');check(await page.title()==='Signal Lab · 信号实验室','Wrong page');check(!await page.locator('vite-error-overlay').count(),'Framework error');check((await page.locator('.course-mos-dim').allTextContents()).join(' ').includes('nf=1'),'No dimensions');
  const d=await inspect('M1');const data=await run(d.getByRole('button',{name:'运行本图 SPICE · 读取工作点',exact:true}),'/api/spice');await gm(d,data.mosSnapshot.mosOperatingPoints[0].values.gm);check(!await d.locator('.sch-warning').count(),'Fresh OP marked stale');check(await d.evaluate(e=>e.parentElement===document.body),'Window must be outside course layout');check(await d.evaluate(e=>getComputedStyle(e).paddingTop)==='0px','Inherited panel padding');await page.screenshot({path:artifacts+'/common-source.png'});await page.keyboard.press('Escape');check(await popup().isVisible(),'Escape closed the MOS window');await closePopup();check(!await popup().count(),'Close button did not dismiss MOS window');return{realGm:data.mosSnapshot.mosOperatingPoints[0].values.gm,point:data.mosSnapshot.point};`);

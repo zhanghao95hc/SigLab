@@ -4,7 +4,7 @@ import { signalFormula } from '../waveExpression';
 import type { CalcDefinition } from '../waveCalculationSpec';
 import type { CalculatorExample } from '../calculatorExamples';
 import { NoiseResults } from './NoiseResults';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy,Suspense,useEffect, useMemo,useRef, useState } from 'react';
 import { Crosshair, Download, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import type { CircuitResult } from '../schematic';
 import type { OutputSpec, WorkbenchRun } from '../workbenchExperiment';
@@ -13,14 +13,21 @@ import { computeOutput, defaultOutput, outputCsv, outputExpression, sampleAt } f
 import type { ComputedOutput } from '../workbenchWaveforms';
 import { formatMosValue as fmt } from '../schematicMos';
 import { mosOpFields, parseEngineering } from '../schematic';
-import { download } from '../storage';
+import { download as downloadFile } from '../storage';
 import { initialTimingTarget, timingSummary, WorkbenchTimingEditor } from './WorkbenchTimingEditor';
 import type { ResolvedTimingWindow } from '../workbenchTiming';
 import { SignalSpectrum } from './SignalSpectrum';
+import { evaluateCalculation,type CalcResult } from '../waveCalculator';
+const ResultStatistics=lazy(()=>import('./ResultStatistics').then(m=>({default:m.ResultStatistics})));
 const colors=['#67d8cd','#e8b66f','#84adff','#bdabf3','#ec95bd','#a8d77b'];
 const windowText=(window:ResolvedTimingWindow)=>fmt(window.start,'s',6)+' ～ '+fmt(window.stop,'s',6);
-type Props={requestedDraft?:{id:string;formula:string;name:string;resultAt:string;analysis:"ac"|"dc"|"tran"};panel:'calculator'|'plot'|null;calculatorOpened:boolean;onPanel:(pane:'calculator'|'plot')=>void;calculations:CalcDefinition[];onCalculations:(v:CalcDefinition[])=>void;onExample:(id:CalculatorExample)=>void;busy:boolean;frozenSpecs?:boolean;onLiveSpecs?:()=>void;outputsOpen?:boolean;onOutputsOpen?:(v:boolean)=>void;configurationMismatch?:boolean;result:CircuitResult|null;outputs:OutputSpec[];onOutputs:(v:OutputSpec[])=>void;nodes:string[];sources:string[];mosPaths?:string[];onMos?:(path:string,jump?:boolean)=>void;probeNode?:string;onProbe:(node:string,negative?:string,jump?:boolean)=>void;onLocateSource?:(id:string)=>void;reference?:CircuitResult;referenceLabel?:string;history?:WorkbenchRun[];stale:boolean};
+type Props={requestedDraft?:{id:string;formula:string;name:string;resultAt:string;analysis:"ac"|"dc"|"tran"};requestedFocus?:{at:string;id:string};requestedLocation?:{at:string;id:string;outputId?:string;calculationId?:string;window?:ResolvedTimingWindow;marker?:number};panel:'calculator'|'plot'|'spectrum'|'statistics'|null;calculatorOpened:boolean;onPanel:(pane:'calculator'|'plot')=>void;calculations:CalcDefinition[];onCalculations:(v:CalcDefinition[])=>void;onExample:(id:CalculatorExample)=>void;busy:boolean;frozenSpecs?:boolean;onLiveSpecs?:()=>void;outputsOpen?:boolean;onOutputsOpen?:(v:boolean)=>void;configurationMismatch?:boolean;result:CircuitResult|null;outputs:OutputSpec[];onOutputs:(v:OutputSpec[])=>void;nodes:string[];sources:string[];mosPaths?:string[];onMos?:(path:string,jump?:boolean)=>void;probeNode?:string;onProbe:(node:string,negative?:string,jump?:boolean)=>void;onLocateSource?:(id:string)=>void;reference?:CircuitResult;referenceLabel?:string;history?:WorkbenchRun[];stale:boolean};
 export function WorkbenchWaveforms(p:Props){
+ const surface=useRef<HTMLElement>(null);function download(name:string,content:string,type:string){downloadFile(name,content,type,surface.current?.ownerDocument);}
+ const [spectrumRange,setSpectrumRange]=useState<'all'|'view'|'cursors'|'measurement'>('view');
+ const [analysisVisited,setAnalysisVisited]=useState({spectrum:false,statistics:false});
+ useEffect(()=>{if(p.panel==='spectrum'||p.panel==='statistics'){const panel=p.panel;setAnalysisVisited(v=>v[panel]?v:{...v,[panel]:true});}},[p.panel]);
+ const [analysisChoice,setAnalysisChoice]=useState(''),[derivedPreview,setDerivedPreview]=useState<{at:string;result:CalcResult}|null>(null);
  const [pick,setPick]=useState<((formula:string)=>void)|null>(null);
  useEffect(()=>{if(p.panel!=='plot')setPick(null);},[p.panel]);
  const [spectrumOpen,setSpectrumOpen]=useState(false);
@@ -30,6 +37,15 @@ export function WorkbenchWaveforms(p:Props){
  const result=p.result,ac=result?.analysis.kind==='ac',axisUnit=ac?'Hz':result?.analysis.kind==='tran'?'s':result?.snapshot.devices.find(d=>d.id===result.analysis.source)?.kind==='I'?'A':'V';
  const specs=useMemo(()=>p.outputs.length?p.outputs:p.probeNode?[defaultOutput(p.probeNode)]:[],[p.outputs,p.probeNode]);
  const computed=useMemo(()=>result?specs.map(s=>computeOutput(result,s)):[],[result,specs]);
+ const analyzing=analysisVisited.spectrum||analysisVisited.statistics||p.panel==='spectrum'||p.panel==='statistics';
+ const derived=useMemo(()=>analyzing&&result?p.calculations.filter(d=>d.analysis===result.analysis.kind).map(d=>evaluateCalculation(result,d)):[],[analyzing,result,p.calculations]);
+ const analysisSignals=useMemo(()=>{
+  const signals=computed.filter(o=>o.spec.enabled&&o.spec.kind!=='mos').map(o=>({id:o.spec.id,label:o.spec.label,unit:o.unit,points:o.points,window:o.window,expression:o.expression}));
+  const calculations=derivedPreview&&derivedPreview.at===result?.at?[...derived.filter(d=>d.definition.id!==derivedPreview.result.definition.id),derivedPreview.result]:derived;
+  for(const calc of calculations)if(calc.points.length){const temporary=!p.calculations.some(d=>JSON.stringify(d)===JSON.stringify(calc.definition));signals.push({id:'calc:'+calc.definition.id,label:(temporary?'临时计算 · ':'')+calc.definition.name+' · '+calc.definition.formula,unit:calc.unit,points:calc.points,window:calc.window,expression:calc.definition.formula});}
+  return signals;
+ },[computed,derived,derivedPreview,result?.at,p.calculations]);
+ const fftSignal=analysisSignals.find(s=>s.id===analysisChoice)??analysisSignals.find(s=>s.id===focus)??analysisSignals[0];
  const spectralOutput=computed.find(o=>o.spec.kind!=='mos'&&o.points.length>=64&&(focus?o.spec.id===focus:o.spec.enabled));
  const toneSource=result?.snapshot.devices.filter(d=>d.kind==='V'&&d.values.wave==='SIN')??[];
  const spectralFrequency=toneSource.length===1?parseEngineering(toneSource[0].values.frequency):undefined;
@@ -64,20 +80,32 @@ export function WorkbenchWaveforms(p:Props){
  const normalized=(v:number)=>ac?(Math.log10(v)-Math.log10(domain[0]))/(Math.log10(domain[1])-Math.log10(domain[0])):(v-domain[0])/(domain[1]-domain[0]);
  const fromFraction=(v:number)=>ac?10**(Math.log10(domain[0])+v*(Math.log10(domain[1])-Math.log10(domain[0]))):domain[0]+v*(domain[1]-domain[0]);
  function setWindow(a:number,b:number){if(!Number.isFinite(a)||!Number.isFinite(b)||a>=b||a<domain[0]||b>domain[1]){setMessage('横轴范围应位于本次求解窗口内，且起点小于终点。');return;}setRange([a,b]);setRangeText([String(a),String(b)]);setMessage('已调整显示横轴；指标继续按各自的测量窗口计算。');}
+ function viewWindow(a:number,b:number){
+  if(!Number.isFinite(a)||!Number.isFinite(b)||a>=b||ac&&(a<=0||b<=0))return;
+  const tr=(x:number)=>ac?Math.log10(x):x,iv=(x:number)=>ac?10**x:x;
+  const min=tr(domain[0]),max=tr(domain[1]);let lo=tr(a),hi=tr(b);
+  if(hi-lo>=max-min){setWindow(...domain);return;}if(lo<min){hi+=min-lo;lo=min;}if(hi>max){lo-=hi-max;hi=max;}
+  setWindow(Math.max(domain[0],iv(lo)),Math.min(domain[1],iv(hi)));
+ }
  function zoomMeasurement(output:ComputedOutput){
   const w=output.window!;
   const padding=(w.stop-w.start)*.09;
   setFocus(output.spec.id);
   setWindow(Math.max(domain[0],w.start-padding),Math.min(domain[1],w.stop+padding));
-  requestAnimationFrame(()=>document.getElementById('wb-plot-'+output.unit)?.scrollIntoView({block:'nearest'}));
+  (surface.current?.ownerDocument.defaultView??window).requestAnimationFrame(()=>surface.current?.ownerDocument.getElementById('wb-plot-'+output.unit)?.scrollIntoView({block:'nearest'}));
  }
  function locateCalculation(w:ResolvedTimingWindow){
   const a=normalized(w.start),b=normalized(w.stop),margin=(b-a)*.08;
   const left=a<=margin?domain[0]:fromFraction(a-margin),right=b+margin>=1?domain[1]:fromFraction(b+margin);
   setCursors([w.start,w.stop]);setRange([left,right]);setRangeText([String(left),String(right)]);
  }
- return <section hidden={!p.panel} className="sch-panel wb-waveforms" id="workbench-waveforms" data-tool={p.panel} aria-label={p.panel==='calculator'?'计算器工作区':'波形与指标'}>
-  {p.calculatorOpened&&<div className="wb-calc-tool" hidden={p.panel!=='calculator'}><WaveCalculator requestedDraft={p.requestedDraft} key={resultKey} result={result} definitions={p.calculations} setDefinitions={p.onCalculations} readOnly={!!p.configurationMismatch||!!p.frozenSpecs||!!(result&&p.stale)} onExample={p.onExample} busy={p.busy} cursors={cursors} range={range} axisUnit={axisUnit} active={active} setActive={setActive} onCursor={updateCursor} onLocate={locateCalculation} onFullRange={()=>setWindow(...domain)} onProbe={(kind,name)=>kind==="V"?p.onProbe(name,"0",true):p.onLocateSource?.(name)} probeDisabled={p.stale||!!p.configurationMismatch} picking={!!pick} onPick={fn=>{setPick(()=>fn);if(fn)p.onPanel('plot');}} outputs={specs}/></div>}
+ useEffect(()=>{if(p.requestedFocus?.at===result?.at&&p.requestedFocus)setFocus(p.requestedFocus.id);},[p.requestedFocus,result?.at]);
+ useEffect(()=>{const request=p.requestedLocation;if(!request||request.at!==result?.at)return;if(request.outputId)setFocus(request.outputId);if(request.window)locateCalculation(request.window);},[p.requestedLocation,result?.at]);
+ const fftRange=spectrumRange==='view'?range:spectrumRange==='cursors'?[Math.min(...cursors),Math.max(...cursors)]:spectrumRange==='measurement'&&fftSignal?.window?[fftSignal.window.start,fftSignal.window.stop]:domain;
+ return <section ref={surface} hidden={!p.panel} className="sch-panel wb-waveforms" id="workbench-waveforms" data-tool={p.panel} aria-label={p.panel==='calculator'?'计算器工作区':'波形与指标'}>
+  {(analysisVisited.statistics||p.panel==='statistics')&&<div hidden={p.panel!=='statistics'}><Suspense fallback={<p>载入幅值分布…</p>}><ResultStatistics curves={analysisSignals} window={[Math.min(...cursors),Math.max(...cursors)]} axisUnit={axisUnit}/></Suspense></div>}
+  {(analysisVisited.spectrum||p.panel==='spectrum')&&<section hidden={p.panel!=='spectrum'} aria-label="结果频谱分析"><h2 className="rb-analysis-heading">FFT 与失真分析</h2><div className="rb-signal-toolbar"><label>分析信号<select aria-label="频谱分析信号" value={fftSignal?.id??''} onChange={e=>setAnalysisChoice(e.target.value)}><option value="">选择时间波形</option>{analysisSignals.filter(o=>o.points.length>=64).map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label><label>分析范围<select aria-label="频谱分析范围" value={spectrumRange} onChange={e=>setSpectrumRange(e.target.value as typeof spectrumRange)}><option value="view">当前显示范围</option><option value="all">本次全程</option><option value="cursors">A–B 游标</option><option value="measurement" disabled={!fftSignal?.window}>该输出测量窗口</option></select></label></div>{result?.analysis.kind==='tran'&&fftSignal?<SignalSpectrum key={resultKey+'|fft|'+fftSignal.id} points={fftSignal.points} start={fftRange[0]} stop={fftRange[1]} fundamental={spectralFrequency} unit={fftSignal.unit} xUnit="s" sourceLabel={result.snapshot.title+' · '+result.at+' · '+fftSignal.expression}/>:<p className="rb-empty">请选择至少 64 个原始时间点的 TRAN 波形。AC 是频率响应，DC/OP 没有时间序列，不做时间 FFT。</p>}</section>}
+  {p.calculatorOpened&&<div className="wb-calc-tool" hidden={p.panel!=='calculator'}><WaveCalculator onDerived={value=>{if(result)setDerivedPreview({at:result.at,result:value});}} requestedDraft={p.requestedDraft} requestedCalculation={p.requestedLocation?.calculationId?p.requestedLocation:undefined} key={resultKey} result={result} definitions={p.calculations} setDefinitions={p.onCalculations} readOnly={!!p.configurationMismatch||!!p.frozenSpecs||!!(result&&p.stale)} onExample={p.onExample} busy={p.busy} cursors={cursors} range={range} axisUnit={axisUnit} active={active} setActive={setActive} onCursor={updateCursor} onLocate={locateCalculation} onRange={viewWindow} onFullRange={()=>setWindow(...domain)} onProbe={(kind,name)=>kind==="V"?p.onProbe(name,"0",true):p.onLocateSource?.(name)} probeDisabled={p.stale||!!p.configurationMismatch} picking={!!pick} onPick={fn=>{setPick(()=>fn);if(fn)p.onPanel('plot');}} outputs={specs}/></div>}
   {p.panel==='plot'&&<>
   <header className="wb-section-header"><div><span className="sch-eyebrow">WAVEFORM / OUTPUTS</span><h2>波形与指标</h2><p>配置波形和指标；每个 TRAN 输出可单独设定测量窗口。</p></div>{result&&<div className="wb-run-actions"><button onClick={()=>download('workbench-outputs.csv',outputCsv(computed),'text/csv;charset=utf-8')}><Download size={15}/>导出输出完整 CSV</button>{result.branchCurrents&&<button onClick={()=>download('workbench-source-currents.csv',[[ac?'frequency_Hz':result.analysis.kind==='tran'?'time_s':result.analysis.kind==='dc'?`${result.analysis.source}_sweep`:'op',...result.branchCurrents!.sources.flatMap(s=>ac?[`${s}_real_A`,`${s}_imag_A`]:[`${s}_A`])].join(','),...result.branchCurrents!.rows.map(r=>r.join(','))].join('\n'),'text/csv;charset=utf-8')}>导出源电流原始 CSV</button>}</div>}</header>
   {p.frozenSpecs&&<div className="wb-result-context" role="status"><strong>正在回看运行时的输出和目标</strong><button onClick={p.onLiveSpecs}>返回当前输出配置</button></div>}
@@ -92,7 +120,7 @@ export function WorkbenchWaveforms(p:Props){
    <div className="wb-result-context"><strong>{result.analysis.kind.toUpperCase()} · {result.originalPoints} 原始点 · {result.snapshot.temperatureC??27} °C</strong><span>{new Date(result.at).toLocaleString('zh-CN')}</span>{p.stale&&<b>当前显示历史电路快照</b>}</div>
    {result.noise&&<NoiseResults data={result.noise}/>}
    {result.analysis.kind!=='op'&&<>   <div className="wb-trace-legend" role="group" aria-label="波形输出图例">{computed.filter(o=>o.spec.enabled).map((o,i)=><button key={o.spec.id} aria-pressed={focus===o.spec.id} onClick={()=>{if(!pickTrace(o.spec.id))focusOutput(o.spec);}}><i style={{background:colors[computed.indexOf(o)%colors.length]}}/>{o.spec.label}</button>)}{focus&&<button onClick={()=>setFocus('')}>显示全部</button>}</div>
-   {groupedTraces.map(({unit,traces})=><WavePlot key={unit} onPick={pick?id=>pickTrace(id):undefined} traces={traces} unit={unit} domain={range} log={ac} cursors={cursors} onCursor={updateCursor} active={active} title={`多输出波形 · ${unit}`} focus={focus} measurement={computed.find(o=>o.unit===unit&&o.window&&(focus?o.spec.id===focus:o.spec.enabled))} xLabel={ac?'频率 / Hz':result.analysis.kind==='tran'?'时间 / s':`扫描 ${result.analysis.source} / ${axisUnit}`}/>)}
+   {groupedTraces.map(({unit,traces})=><WavePlot key={unit} onPick={pick?id=>pickTrace(id):undefined} traces={traces} unit={unit} domain={range} log={ac} cursors={cursors} onCursor={updateCursor} onRange={viewWindow} active={active} title={`多输出波形 · ${unit}`} focus={focus} annotation={p.requestedLocation?.at===result.at&&(p.requestedLocation.window||p.requestedLocation.marker!==undefined)?{id:p.requestedLocation.id,label:'原批次测量',window:p.requestedLocation.window??{start:p.requestedLocation.marker!,stop:p.requestedLocation.marker!},marker:p.requestedLocation.marker}:undefined} measurement={computed.find(o=>o.unit===unit&&o.window&&(focus?o.spec.id===focus:o.spec.enabled))} xLabel={ac?'频率 / Hz':result.analysis.kind==='tran'?'时间 / s':`扫描 ${result.analysis.source} / ${axisUnit}`}/>)}
 </>}
    <label className="wb-inline-check"><input type="checkbox" aria-label="叠加同类历史曲线族" checked={family} onChange={e=>setFamily(e.target.checked)}/>叠加最近 4 条同类历史曲线族</label>
    {family?<p className="wb-message">已叠加 {references.length} 条同类历史快照。虚线为历史数据；指标表只判断当前选中快照。</p>:p.reference&&<p className="wb-message">对照：{p.referenceLabel||p.reference.at}。{compatible?'虚线为对照，保持同单位与同类横轴。':'电路结构、分析类型或 DC 扫描源不同，未叠加。'}</p>}

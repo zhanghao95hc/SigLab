@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef,useState } from 'react';
 import { Copy, Download, Terminal } from 'lucide-react';
-import { download } from '../storage';
+import { download as downloadFile } from '../storage';
 import { useSessionScope } from '../useSessionState';
 import { lessonIds } from '../courseSchema';
 import type { LessonId } from '../models';
@@ -9,6 +9,7 @@ import type { SimulationProvenance } from '../simulationProvenance';
 import { SimulationProvenanceDetails } from './SimulationProvenanceDetails';
 
 export function SpiceLog({ lesson, log, at, busy, failed, stale, provenance }: { lesson: string; log: string | null; at: string; busy: boolean; failed: boolean; stale: boolean; provenance?: SimulationProvenance }) {
+  const surface=useRef<HTMLElement>(null);function download(name:string,content:string,type:string){downloadFile(name,content,type,surface.current?.ownerDocument);}
   const scope=useSessionScope();
   const [message, setMessage] = useState('');
   if (!busy && log === null && !failed) return null;
@@ -16,7 +17,7 @@ export function SpiceLog({ lesson, log, at, busy, failed, stale, provenance }: {
     try { await navigator.clipboard.writeText(log || ''); setMessage('日志已复制'); }
     catch { setMessage('复制失败，请选择日志文本或下载文件。'); }
   }
-  return <section className="spice-log" aria-label="SPICE 仿真日志">
+  return <section ref={surface} className="spice-log" aria-label="SPICE 仿真日志">
     <div className="spice-log-header"><h3><Terminal size={16}/>SPICE 仿真日志</h3><div className="button-row">
       <button onClick={copy} disabled={busy || !log}><Copy size={14}/>复制日志</button>
       <button onClick={() => download(`${lesson}-spice.log`, log || '', 'text/plain;charset=utf-8')} disabled={busy || !log}><Download size={14}/>下载日志</button>

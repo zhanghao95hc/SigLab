@@ -1,10 +1,10 @@
-import { useEffect,useMemo,useState } from 'react';
+import { useEffect,useMemo,useRef,useState } from 'react';
 import { analyzeSpectrum,resampleWave,spectrumCsv } from '../spectralAnalysis';
 import type { WavePoint } from '../workbenchWaveforms';
 import { parseEngineering } from '../schematic';
 import { formatMosValue as fmt } from '../schematicMos';
 import { Plot } from './Plot';
-import { download } from '../storage';
+import { download as downloadFile } from '../storage';
 import '../course-measurements.css';
 
 type Props={
@@ -12,7 +12,7 @@ type Props={
  unit:string;xUnit:string;sampleRate?:number;
  steady?:boolean;onCoherentWindow?:(stop:number)=>void;sourceLabel?:string;
 };
-export function SignalSpectrum(p:Props) {
+export function SignalSpectrum(p:Props) {const surface=useRef<HTMLElement>(null);function download(name:string,content:string,type:string){downloadFile(name,content,type,surface.current?.ownerDocument);}
  const maximum=2**Math.floor(Math.log2(Math.min(16384,p.points.length)));
  const [count,setCount]=useState(Math.max(64,maximum));
  const [window,setWindow]=useState<'rect'|'hann'>('rect');
@@ -62,7 +62,7 @@ export function SignalSpectrum(p:Props) {
    setMessage('请把测量窗口终点设为 '+String(p.start+cycles/fundamental)+' '+p.xUnit+'，使记录包含 '+cycles+' 个基波周期。');
   }catch(error){setMessage((error as Error).message);}
  }
- return <section className="course-spectrum" aria-label="共用 FFT 与失真分析">
+ return <section ref={surface} className="course-spectrum" aria-label="共用 FFT 与失真分析">
   <h3>FFT 与失真分析</h3>
   <div className="course-measure-grid">
    <label>FFT 点数<select value={count} onChange={e=>setCount(Number(e.target.value))}>{[64,128,256,512,1024,2048,4096,8192,16384].map(n=><option key={n}>{n}</option>)}</select></label>

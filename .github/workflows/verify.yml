@@ -37,6 +37,14 @@ jobs:
       - run: npm run test:spice
       - run: npm run test:release
       - run: npm run test:ui:all
+      - name: Verify standalone Result Browser
+        run: npm run test:results-ui
+        env:
+          ARTIFACT_DIR: ${{ runner.temp }}/siglab-result-browser
+      - name: Verify Result Browser batch statistics
+        run: npm run test:results-batches-ui
+        env:
+          ARTIFACT_DIR: ${{ runner.temp }}/siglab-result-batches
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -49,3 +57,9 @@ jobs:
             .runtime/ui-check-*/**/ui-results.json
             .runtime/ui-check-*/**/failure.png
             .runtime/ui-check-*/**/browser-console.txt
+            ${{ runner.temp }}/siglab-result-browser/ui-results.json
+            ${{ runner.temp }}/siglab-result-browser/*.png
+            ${{ runner.temp }}/siglab-result-browser/*.log
+            ${{ runner.temp }}/siglab-result-batches/qa-report.json
+            ${{ runner.temp }}/siglab-result-batches/*.png
+            ${{ runner.temp }}/siglab-result-batches/*.log

@@ -1,4 +1,4 @@
-import { playwrightCliPath, uiBrowserArgs, uiWorkbenchHelpers } from './ui-test-runtime.mjs';
+import { playwrightCliPath, uiBrowserArgs, uiWorkbenchHelpers, prepareLegacyWorkbenchCode } from './ui-test-runtime.mjs';
 // Existing Playwright CLI only. Browser plugin not available in this environment.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,7 +52,7 @@ async function step(name, body) {
  if(process.env.SCHEMATIC_UI_FOCUS==='mos'&&!/^(MOS |Floating |Click PMOS|Failed simulation|SC subcircuit)/.test(name))return;
  const source = `async(page)=>{const origin=${JSON.stringify(origin)},artifacts=${JSON.stringify(artifacts.replaceAll('\\','/'))};const check=(v,m)=>{if(!v)throw Error(m);};const canonical=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a.localeCompare(b))):x);const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('signal-lab:schematic-v1')));${uiWorkbenchHelpers}
 
-const prepareTarget=async target=>{await target.getByRole('navigation',{name:'工作台工具'}).getByRole('button',{name:'原理图',exact:true}).click();if(!await target.locator('#workbench-library').isVisible())await target.getByRole('button',{name:'器件库',exact:true}).click();if(!await target.locator('#workbench-properties').isVisible())await target.getByRole('button',{name:'属性与仿真',exact:true}).click();};
+const prepareTarget=async target=>{await (${prepareLegacyWorkbenchCode})(target);await target.getByRole('navigation',{name:'工作台工具'}).getByRole('button',{name:'原理图',exact:true}).click();if(!await target.locator('#workbench-library').isVisible())await target.getByRole('button',{name:'器件库',exact:true}).click();if(!await target.locator('#workbench-properties').isVisible())await target.getByRole('button',{name:'属性与仿真',exact:true}).click();};
 const targetEdit=async(target,name)=>{const b=target.getByRole('button',{name,exact:true});if(!await b.isVisible())await target.locator('.wb-edit-commands summary').click();await b.click();};
 const quick=async()=>{await wb.editor();const pending=page.waitForResponse(r=>r.url().endsWith('/api/schematic')&&r.request().method()==='POST');await page.getByRole('button',{name:'运行快捷仿真',exact:true}).click();await pending;await page.waitForFunction(()=>!document.querySelector('[aria-label="运行快捷仿真"]')?.disabled);await wb.raw();};
 const drawing=async()=>{if(await page.getByRole('navigation',{name:'工作台工具'}).isVisible())await wb.editor();};
@@ -69,6 +69,7 @@ ${body}}`;
 }
 try {
  await command(['open', origin + '/#workbench', ...uiBrowserArgs()]);
+ await command(['run-code',prepareLegacyWorkbenchCode]);
  await step('Entry and actual RC transient result', `
  await page.setViewportSize({width:1600,height:1050});await page.getByRole('heading',{name:'电路工作台',exact:true}).waitFor();
  check(await page.title()==='Signal Lab · 信号实验室','Wrong title');check(!await page.locator('vite-error-overlay').count(),'Framework overlay');

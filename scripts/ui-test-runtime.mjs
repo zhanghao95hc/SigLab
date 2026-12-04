@@ -14,6 +14,18 @@ export function uiBrowserArgs() {
  if (browser && !['chrome','msedge','firefox','webkit'].includes(browser)) throw Error('SIGNAL_LAB_UI_BROWSER must be chrome, msedge, firefox or webkit. Leave unset for Chromium.');
  return ['--config=' + path.join(import.meta.dirname, 'playwright.config.json'), ...(browser ? ['--browser=' + browser] : [])];
 }
+// The original schematic/course suites exercise the user-supported inline
+// presentation. Default popup behavior has its own result-browser UI suite.
+// Seed the same persisted preference a user selects, with no product test mode.
+export const prepareLegacyWorkbenchCode = `async(page)=>{
+ const key='signal-lab:workbench-results-v1',preferences={version:1,autoOpen:false,placement:'inline'},origin=new URL(page.url()).origin;
+ await page.addInitScript(({key,preferences,origin})=>{if(location.origin===origin)localStorage.setItem(key,JSON.stringify(preferences));},{key,preferences,origin});
+ await page.evaluate(({key,preferences})=>localStorage.setItem(key,JSON.stringify(preferences)),{key,preferences});
+ await page.reload();
+ const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+ if(saved?.version!==1||saved.autoOpen!==false||saved.placement!=='inline')throw Error('Inline result-browser preference was not restored');
+ return {resultBrowserPreferences:saved};
+}`;
 export const uiWorkbenchHelpers = `
 const wb = {
  view: async name => page.getByRole('navigation',{name:'工作台工具'}).getByRole('button',{name,exact:true}).click(),
