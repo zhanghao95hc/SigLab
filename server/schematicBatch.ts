@@ -1,10 +1,12 @@
 import type { ServerResponse } from 'node:http';
 import type { SimulationJob, SimulationQueue } from './simulationQueue.ts';
 import { maxParallelSimulations, schematicRequestLimit } from '../src/simulationBatch.ts';
+import { validateSchematic, type Schematic } from '../src/schematic.ts';
+import { estimateSchematicMemory } from './simulationResources.ts';
 
 export async function streamSchematicBatch(
  graphs: unknown, response: ServerResponse, queue: SimulationQueue,
- solve: (graph: unknown) => Promise<unknown>, diagnostic: (error: unknown) => { error: string; log?: string },
+ solve: (graph: Schematic) => Promise<unknown>, diagnostic: (error: unknown) => { error: string; log?: string },
 ) {
  if (!Array.isArray(graphs) || !graphs.length || graphs.length > maxParallelSimulations) throw Error('批次必须包含 1 至 32 项分析');
  if (response.destroyed) return;
@@ -26,7 +28,8 @@ export async function streamSchematicBatch(
   await Promise.allSettled(graphs.map(async (graph,index) => {
    try {
     if (Buffer.byteLength(JSON.stringify(graph)) > schematicRequestLimit) throw Error('单项电路请求过大');
-    const job = queue.submit(()=>solve(graph));
+    const circuit = validateSchematic(graph);
+    const job = queue.submit(()=>solve(circuit),1,estimateSchematicMemory(circuit));
     jobs.push(job);
     const result = await job.completion;
     await send({index,result});

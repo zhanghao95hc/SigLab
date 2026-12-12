@@ -49,9 +49,54 @@ test('differential voltage, physical current sign and invalid goals stay explici
 test('measurements use nonuniform original intervals and cursor interpolation respects log frequency',()=>{
  const p=[{x:0,y:0},{x:1,y:1},{x:4,y:1}];assert.equal(measureWave(p,'mean','tran','V').value,.875);assert.ok(Math.abs(measureWave(p,'rms','tran','V').value!-Math.sqrt(5/6))<1e-12);assert.equal(sampleAt([{x:1,y:0},{x:10,y:20}],Math.sqrt(10),true),10);assert.equal(sampleAt(p,5),null);
 });
+test('cursor lookup preserves duplicate positions and interpolation in either sweep direction',()=>{
+ const ascending=[{x:1,y:0},{x:10,y:10},{x:10,y:30},{x:100,y:40}];
+ const descending=[...ascending].reverse();
+ for(const points of [ascending,descending]){
+  assert.deepEqual([0,1,5.5,10,55,100,101].map(x=>sampleAt(points,x)),[null,0,5,10,35,40,null]);
+  assert.equal(sampleAt(points,Math.sqrt(10),true),5);
+  assert.equal(sampleAt(points,Math.sqrt(1000),true),35);
+ }
+ assert.deepEqual(descending,[...ascending].reverse());
+ assert.equal(sampleAt([{x:2,y:3}],2),3);
+ assert.equal(sampleAt([{x:2,y:null},{x:1,y:3}],1.5),null);
+});
+test('descending cursor reads grow logarithmically without walking or copying the sweep',()=>{
+ const size=10001;
+ let reads=0;
+ const points=new Proxy(Array.from({length:size},(_,i)=>({x:size-i,y:i})),{
+  get(target,key,receiver){
+   if(typeof key==='string'&&/^\d+$/.test(key))reads++;
+   return Reflect.get(target,key,receiver);
+  }
+ });
+ assert.equal(sampleAt(points,4000.5),6000.5);
+ assert.ok(reads<=Math.ceil(Math.log2(size))+4,'sample reads: '+reads);
+});
+test('cursor and measurements do not bridge nonfinite samples',()=>{
+ for(const invalid of [NaN,Infinity,-Infinity]){
+  const points=[{x:0,y:0},{x:1,y:invalid},{x:2,y:1}];
+  assert.equal(sampleAt(points,invalid),null);
+  assert.equal(sampleAt(points,1),null);
+  assert.equal(sampleAt(points,1.5),null);
+  assert.equal(sampleAt([{x:0,y:0},{x:invalid,y:1},{x:2,y:2}],1.5),null);
+  assert.equal(measureWave(points,'mean','tran','V').value,null);
+  assert.equal(measureWave([{x:invalid,y:0},{x:2,y:1}],'rise','tran','V').value,null);
+ }
+});
 test('rise, settling and bandwidth report valid crossings and unavailable boundaries',()=>{
  const wave=Array.from({length:10001},(_,i)=>({x:i/1000,y:1-Math.exp(-i/1000)}));assert.ok(Math.abs(measureWave(wave,'rise','tran','V').value!-Math.log(9))<.002);assert.ok(Math.abs(measureWave(wave,'settling','tran','V').value!-Math.log(50))<.01);assert.equal(measureWave(wave,'rise','ac','V').value,null);assert.equal(measureWave([{x:0,y:0},{x:1,y:1}],'settling','tran','V').value,null);
  const ac=[{x:1,y:20},{x:10,y:17},{x:100,y:0}];assert.equal(measureWave(ac,'bandwidth','ac','dB').value,10);assert.equal(measureWave(ac,'bandwidth','ac','dBV').value,null);
+});
+test('settling checks the 5% hold from the final interpolated entry, including sparse TRAN samples',()=>{
+ const settling=(samples:number[][])=>measureWave(samples.map(([x,y])=>({x,y})),'settling','tran','V').value;
+ assert.ok(Math.abs(settling([[0,0],[94,.97999],[100,1]])!-94.00299850074961)<1e-12);
+ assert.equal(settling([[20,1],[110,.04],[120,0]]),95);
+ assert.equal(settling([[0,0],[90,.9599],[100,1]]),null);
+ assert.equal(settling([[0,0],[50,1],[90,1.04],[100,1]]),95);
+ assert.equal(settling([[0,0],[50,1],[90,1.041],[100,1]]),null);
+ assert.equal(settling([[0,0],[90,.98],[100,1]]),90);
+ assert.equal(settling([[0,0],[0,1]]),null);
 });
 test('windowed RMS interpolates both bounds and preserves raw traces and sweep readouts',()=>{
  const r=result([[0,0,0],[1,1,0],[4,1,0]]);

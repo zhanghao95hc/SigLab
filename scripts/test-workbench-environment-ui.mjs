@@ -20,16 +20,16 @@ fs.writeFileSync(path.join(artifacts,'open-rc.json'),JSON.stringify(openRc));
 const rc=schematicExample('rc'),rcSetup=defaultExperiment(rc);
 rcSetup.name='RC transient';rcSetup.outputs=[{...defaultOutput(compileSchematic(rc).pinNodes['C1:p']),label:'RC end voltage',display:'real'}];
 fs.writeFileSync(path.join(artifacts,'rc-pvt.json'),JSON.stringify({format:'signal-lab-testbench',version:1,graph:rc,setup:rcSetup}));
-const command=async args=>(await execute(process.execPath,[cli,...args,'-s='+session,'--raw'],{cwd:artifacts,windowsHide:true,timeout:120000,maxBuffer:8*1024*1024})).stdout;
+const command=async (args,timeout=120000)=>(await execute(process.execPath,[cli,...args,'-s='+session,'--raw'],{cwd:artifacts,windowsHide:true,timeout,maxBuffer:8*1024*1024})).stdout;
 const report={origin,steps:[]};
-async function step(name,body){
+async function step(name,body,timeout=120000){
  if(process.env.WORKBENCH_UI_FOCUS==='views'&&!name.startsWith('Workbench views '))return;
  if(process.env.WORKBENCH_UI_FOCUS==='append'&&!name.startsWith('Adaptive '))return;
  if(process.env.WORKBENCH_UI_FOCUS==='joint'&&!name.startsWith('Joint '))return;
  if(process.env.WORKBENCH_UI_FOCUS==='batchcalc'&&!name.startsWith('Batch expressions '))return;
  if(process.env.WORKBENCH_UI_FOCUS==='calculator'&&!name.startsWith('Calculator '))return;
  if(process.env.WORKBENCH_UI_FOCUS==='pvt'&&!name.startsWith('PVT '))return;
- const output=await command(['run-code',`async(page)=>{const artifacts=${JSON.stringify(artifacts.replaceAll('\\','/'))};const check=(v,m)=>{if(!v)throw Error(m);};const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('signal-lab:schematic-v1')));const setup=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('signal-lab:schematic-experiment-v1')));const view=async name=>page.getByRole('navigation',{name:'工作台工具'}).getByRole('button',{name,exact:true}).click();const tab=async name=>{await view('仿真设置');await page.locator('.wb-tabs').getByRole('tab',{name,exact:true}).click();};const library=async()=>{await view('原理图');if(!await page.locator('#workbench-library').isVisible())await page.getByRole('button',{name:'器件库',exact:true}).click();};const outputs=async()=>{await view('Plot 波形');if(!await page.locator('#workbench-output-editor').isVisible())await page.getByRole('button',{name:/展开输出配置/}).click();};const waitQueue=async n=>{await page.getByRole('button',{name:'运行启用分析',exact:true}).waitFor({state:'visible'});await page.waitForFunction(n=>document.querySelectorAll('.wb-queue-grid [data-status="完成"]').length===n,n);};${body}}`]);
+ const output=await command(['run-code',`async(page)=>{const artifacts=${JSON.stringify(artifacts.replaceAll('\\','/'))};const check=(v,m)=>{if(!v)throw Error(m);};const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('signal-lab:schematic-v1')));const setup=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('signal-lab:schematic-experiment-v1')));const view=async name=>page.getByRole('navigation',{name:'工作台工具'}).getByRole('button',{name,exact:true}).click();const tab=async name=>{await view('仿真设置');await page.locator('.wb-tabs').getByRole('tab',{name,exact:true}).click();};const library=async()=>{await view('原理图');if(!await page.locator('#workbench-library').isVisible())await page.getByRole('button',{name:'器件库',exact:true}).click();};const outputs=async()=>{await view('Plot 波形');if(!await page.locator('#workbench-output-editor').isVisible())await page.getByRole('button',{name:/展开输出配置/}).click();};const waitQueue=async n=>{await page.getByRole('button',{name:'运行启用分析',exact:true}).waitFor({state:'visible'});await page.waitForFunction(n=>document.querySelectorAll('.wb-queue-grid [data-status="完成"]').length===n,n);};${body}}`],timeout);
  let result;try{result=JSON.parse(output.trim());}catch{throw Error(name+': '+output.slice(0,5000));}
  report.steps.push({name,result});fs.writeFileSync(path.join(artifacts,'ui-results.json'),JSON.stringify(report,null,2));console.log('PASS '+name);
 }
@@ -125,8 +125,10 @@ try{
  const batch=await (await created).json();check(batch.total===81,'Default matrix dimensions');
  await page.reload();await tab('PVT 条件矩阵');
  await panel.getByLabel('归档矩阵').selectOption(batch.id);
- await page.waitForFunction(()=>document.querySelector('.pvt-results .wb-batch-actions')?.textContent.includes('已结束'),{},{timeout:90000});
+ // This matrix runs 81 real analyses, potentially one at a time on a busy host.
+ await page.waitForFunction(()=>document.querySelector('.pvt-results .wb-batch-actions')?.textContent.includes('已结束'),{},{timeout:180000});
  const remote=(await (await page.request.get(new URL(page.url()).origin+'/api/workbench/batches/'+batch.id)).json()).report;
+ check(remote.rows.length===81&&remote.rows.every(row=>row.state==='done'),'Expected 81 solved PVT runs');
  const cells=panel.getByRole('table',{name:'PVT 条件对比'});check(await cells.locator('tbody tr').count()===27,'Missing conditions');
  const worst=[];
  for(let i=0;i<3;i++){
@@ -142,7 +144,7 @@ try{
  }
  await panel.locator('.pvt-worst button').first().click();await panel.locator('.plot-wrap svg').first().waitFor();await panel.locator('.pvt-table').scrollIntoViewIfNeeded();
  await page.screenshot({path:artifacts+'/pvt-conditions.png'});return{tests:remote.tests.length,conditions:27,worst,valid:remote.rows.filter(r=>r.state==='done').length};
- `);
+ `,210000);
  await step('PVT matrix combines a user transient testbench and folded fixtures with separate supply sources', `
  await tab('测试工程');await page.getByLabel('测试工程文件',{exact:true}).setInputFiles(artifacts+'/rc-pvt.json');await page.locator('.wb-test-name input').first().waitFor();
  await tab('PVT 条件矩阵');const panel=page.getByRole('region',{name:'多测试台 PVT 条件矩阵'});
@@ -447,6 +449,16 @@ try{
  await page.locator('[data-device="R1"] .sch-device-hit').click();
  const actions=page.getByRole('group',{name:'选中对象操作'});await actions.getByRole('button',{name:'新建计算器表达式',exact:true}).click();
  await calc.getByLabel('计算器表达式').waitFor();await page.waitForFunction(()=>document.querySelector('input[aria-label="计算器表达式"]')?.value==='V(n2)');check(await calc.getByLabel('计算器表达式').inputValue()==='V(n2)','Selection was not sent to calculator');
+ await view('原理图');await page.getByRole('button',{name:'R1 引脚 N',exact:true}).click();
+ await selection.getByText('选中引脚 N → n1',{exact:true}).waitFor();
+ await actions.getByRole('button',{name:'新建计算器表达式',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('input[aria-label="计算器表达式"]')?.value==='V(n1)');
+ await view('原理图');await actions.getByRole('button',{name:'添加 n1 波形',exact:true}).click();
+ await plot.getByRole('group',{name:'波形输出图例'}).getByRole('button',{name:'V(n1)',exact:true}).waitFor();
+ await view('原理图');await actions.getByRole('button',{name:'设为差分正端',exact:true}).click();
+ await page.getByRole('button',{name:'R1 引脚 P',exact:true}).click();
+ check((await setup()).outputs.some(o=>o.positive==='n1'&&o.negative==='n2'),'Differential probe lost selected pin polarity');
+ await page.getByRole('button',{name:'选择 / 拖动',exact:true}).click();
  await view('原理图');await page.getByRole('button',{name:'资源',exact:true}).click();
  const resources=page.getByRole('region',{name:'仿真资源与容量'});await resources.getByText('内存预算',{exact:true}).waitFor();
  check((await resources.innerText()).includes('最多 32 路'),'Missing parallel budget');await resources.getByRole('button',{name:'关闭资源面板',exact:true}).click();await clean();
@@ -461,6 +473,81 @@ try{
  await plot.waitFor();check(await canvas.isVisible()&&await page.getByRole('separator',{name:'电路与波形分屏比例'}).isVisible(),'Explicit split should show drawing and Plot');
  await page.reload();await nav.waitFor();await clean();await page.setViewportSize({width:390,height:844});await page.screenshot({path:artifacts+'/editor-mobile.png'});check(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Mobile overflow');
  await view('计算器');await calc.waitFor();await view('原理图');await clean();return {inserted,screenWidths:[1440,390]};
+ `);
+ await step('Workbench views route MOS pin actions and subcircuit operating points to the selected terminals',`
+ await page.setViewportSize({width:1440,height:900});
+ await library();await page.getByRole('button',{name:'MOS 共源放大器',exact:true}).click();
+ await page.getByRole('button',{name:'器件库',exact:true}).click();
+ const info=page.getByRole('status',{name:'选中对象信息'});
+ const actions=page.getByRole('group',{name:'选中对象操作'});
+ const gate=page.getByRole('button',{name:'MN1 引脚 G',exact:true});
+ await gate.press('Enter');await info.getByText('选中引脚 G → n2',{exact:true}).waitFor();
+ await actions.getByRole('button',{name:'添加 n2 波形',exact:true}).waitFor();
+ await actions.getByRole('button',{name:'编辑 MN1 属性',exact:true}).click();
+ await page.locator('#workbench-properties').getByRole('button',{name:'S → 0',exact:true}).click();
+ await info.getByText('选中引脚 S → 0',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'属性与仿真',exact:true}).click();
+ await library();await page.getByRole('button',{name:'开关电容积分器 · 两相时钟',exact:true}).click();
+ await page.getByRole('button',{name:'器件库',exact:true}).click();
+ const solved=page.waitForResponse(r=>r.url().endsWith('/api/schematic')&&r.request().method()==='POST');
+ await page.getByRole('button',{name:'运行快捷仿真',exact:true}).click();
+ const data=await(await solved).json();
+ const paths=data.mosOperatingPoints.map(m=>m.path).filter(path=>path.startsWith('XOTA1/'));
+ check(paths.length>0,'Missing simulated OTA operating points');
+ await page.getByRole('button',{name:'XOTA1 引脚 INP',exact:true}).click();
+ await actions.getByRole('button',{name:'查看直流工作点',exact:true}).click();
+ const op=page.getByRole('dialog',{name:'MOS 工作点',exact:true});
+ const path=await op.getByLabel('工作点 MOS 实例').inputValue();
+ check(paths.includes(path),'Operating point did not belong to the selected instance');
+ await op.getByRole('button',{name:'关闭 MOS 工作点'}).click();
+ return {path,gate:'n2',source:'0'};
+ `);
+ await step('Workbench views preserve the saved schematic through incomplete edits and reloads',`
+ await library();await page.getByRole('button',{name:'MOS 共源放大器',exact:true}).click();
+ const field=page.getByLabel('RD value',{exact:true}),notice=page.getByRole('status',{name:'原理图保存状态'});
+ const edit=async()=>{
+  await page.locator('[data-device="RD"] .sch-device-hit').click();
+  if(!await field.isVisible())await page.getByRole('button',{name:'编辑 RD 属性',exact:true}).click();
+  await field.waitFor();
+ };
+ const stored=()=>page.evaluate(()=>localStorage.getItem('signal-lab:schematic-v1'));
+ await edit();await field.fill('12k');const good=await stored();
+ check(JSON.parse(good).devices.find(d=>d.id==='RD').values.value==='12k','Valid edit was not saved');
+ await field.fill('');await notice.waitFor();
+ check(await field.inputValue()===''&&await stored()===good,'Incomplete input overwrote the saved graph or was discarded');
+ await notice.getByRole('button',{name:'恢复已保存版本'}).click();await notice.waitFor({state:'hidden'});
+ await edit();check(await field.inputValue()==='12k','Discard did not restore the saved graph');
+ await field.fill('invalid');await notice.waitFor();
+ await field.fill('15k');await notice.waitFor({state:'hidden'});
+ check((await saved()).devices.find(d=>d.id==='RD').values.value==='15k','Saving did not resume after correction');
+ await field.fill('');await notice.waitFor();
+ return {lastSaved:'15k'};
+ `);
+ // A native beforeunload prompt interrupts run-code. Accept it as a separate CLI action.
+ if(!process.env.WORKBENCH_UI_FOCUS||process.env.WORKBENCH_UI_FOCUS==='views'){
+  await command(['run-code','async(page)=>{await page.reload();}']);
+  await command(['dialog-accept']);
+ }
+ await step('Workbench views protect unreadable saved data until explicitly backed up',`
+ await page.locator('[data-device="RD"] .sch-device-hit').click();
+ const field=page.getByLabel('RD value',{exact:true});
+ if(!await field.isVisible())await page.getByRole('button',{name:'编辑 RD 属性',exact:true}).click();
+ const notice=page.getByRole('status',{name:'原理图保存状态'});
+ check(await field.inputValue()==='15k'&&!await notice.isVisible(),'Reload did not restore the last valid MOS circuit');
+ const key='signal-lab:schematic-v1';
+ const broken=await saved();broken.devices.find(d=>d.id==='RD').values.value='';
+ const raw=JSON.stringify(broken);
+ await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key,raw});
+ await page.reload();
+ await notice.getByRole('button',{name:'导出原始数据'}).waitFor();
+ await library();await page.getByRole('button',{name:'CMOS 反相器',exact:true}).click();
+ check(await page.evaluate(key=>localStorage.getItem(key),key)===raw,'An ordinary edit overwrote unreadable data');
+ await notice.getByRole('button',{name:'备份原始数据并保存当前图纸'}).click();
+ await notice.waitFor({state:'hidden'});
+ const backups=await page.evaluate(key=>Object.keys(localStorage).filter(k=>k.startsWith(key+':recovery:')).map(k=>localStorage.getItem(k)),key);
+ check(backups.includes(raw),'Original invalid data was not backed up verbatim');
+ check((await saved()).devices.some(d=>d.kind==='PMOS'),'Current graph was not saved after explicit recovery');
+ return {originalProtected:true,backups:backups.length};
  `);
  console.log('UI PASS '+report.steps.length+' scenarios; '+artifacts);
 }catch(e){console.error(e);process.exitCode=1;try{await command(['run-code',`async(page)=>{await page.screenshot({path:${JSON.stringify(artifacts.replaceAll('\\','/')+'/failure.png')}});return{url:page.url(),text:await page.locator('.wb-simulation').innerText()};}`]);}catch{}}

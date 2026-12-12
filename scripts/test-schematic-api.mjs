@@ -11,7 +11,11 @@ for (const [name, kind] of [['rc','tran'], ['rc','ac'], ['inverter','dc'], ['mos
  const response=await post({graph}), data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.equal(data.engine,'ngspice');assert.ok(data.rows.length);assert.ok(data.log.includes('No. of Data Rows'));assert.ok(data.netlist.includes('.control'));assert.equal(data.snapshot.format,'signal-lab-schematic');checks.push(name+' '+kind);
 }
 for (const name of extraExampleNames) {
- const response=await post({graph:advancedSchematicExample(name)}),data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.ok(data.nodes.includes('OUT'));assert.equal(data.snapshot.version,3);assert.ok(data.snapshot.labels.length);checks.push('beginner '+name);
+ const response=await post({graph:advancedSchematicExample(name)}),data=await response.json();
+ assert.equal(response.status,200,JSON.stringify(data));
+ const outputs=name.startsWith('folded-')?['OUTP','OUTN']:name==='sram-array'?['DOUT']:name==='sc-integrator-dual'?['OUT','OUT_copy1']:['OUT'];
+ for(const output of outputs)assert.ok(data.nodes.includes(output),name+' missing '+output);
+ assert.equal(data.snapshot.version,3);assert.ok(data.snapshot.labels.length);checks.push('example '+name);
 }
 const labeled=schematicExample('rc');labeled.wires.shift();labeled.labels=[{id:'a',name:'VIN',anchor:{device:'V1',pin:'p'},dx:12,dy:-16},{id:'b',name:'vin',anchor:{device:'R1',pin:'n'},dx:12,dy:-16}];
 const labeledResponse=await post({graph:labeled}),labeledResult=await labeledResponse.json();assert.equal(labeledResponse.status,200,JSON.stringify(labeledResult));assert.ok(labeledResult.nodes.some(n=>n.toLowerCase()==='vin'));checks.push('same-name remote Label');

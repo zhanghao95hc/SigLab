@@ -4,6 +4,7 @@ import type { CircuitResult } from './schematic.ts';
 import type { OutputSpec } from './workbenchExperiment.ts';
 import { measureTimingTarget, resolveTimingWindow } from './workbenchTiming.ts';
 import type { ResolvedTimingWindow } from './workbenchTiming.ts';
+import { simulationProtocols } from './simulationProvenance.ts';
 export type WavePoint={x:number;y:number|null};
 export type ComputedOutput={spec:OutputSpec;expression:string;unit:string;metricUnit:string;points:WavePoint[];value:number|null;status:'pass'|'fail'|'info'|'unavailable';message:string;window?:ResolvedTimingWindow};
 type Complex=[number,number];
@@ -12,12 +13,26 @@ const divide=(a:Complex,b:Complex):Complex|null=>{const d=b[0]*b[0]+b[1]*b[1];re
 export function outputExpression(o:OutputSpec){if(o.kind==='mos')return`${o.reference}(${o.positive}) · OP`;const voltage=o.negative&&o.negative!=='0'?`V(${o.positive},${o.negative})`:`V(${o.positive})`;const base=o.kind==='current'?`I(${o.positive})`:o.kind==='gain'?`${voltage}/V(${o.reference})`:voltage;return o.display==='real'?base:`${o.display}(${base})`;}
 export function defaultOutput(node:string,id='probe'):OutputSpec{return{id,label:`V(${node})`,kind:'voltage',positive:node,negative:'0',reference:'',display:'mag',enabled:true,measure:'last',lower:'',upper:''};}
 export function sampleAt(points:WavePoint[],x:number,log=false):number|null{
- if(!points.length)return null;
- const first=points[0],last=points.at(-1)!;const rows=first.x<=last.x?points:[...points].reverse();
- if(x<rows[0].x||x>rows.at(-1)!.x)return null;
- let lo=0,hi=rows.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(rows[mid].x<x)lo=mid+1;else hi=mid;}
- const b=rows[lo];if(b.x===x||lo===0)return b.y;const a=rows[lo-1];if(a.y===null||b.y===null)return null;
- const transform=(v:number)=>log?Math.log10(v):v,span=transform(b.x)-transform(a.x),value=span===0?b.y:a.y+(b.y-a.y)*(transform(x)-transform(a.x))/span;return Number.isFinite(value)?value:null;
+ if(!points.length||!Number.isFinite(x))return null;
+ const end=points.length-1,first=points[0].x,last=points[end].x;
+ if(!Number.isFinite(first)||!Number.isFinite(last)||x<Math.min(first,last)||x>Math.max(first,last))return null;
+ // Search in ascending order without copying a descending sweep. Duplicate x
+ // values keep the same tie break as a lower bound on the reversed array.
+ const descending=first>last;
+ let lo=0,hi=end;
+ while(lo<hi){
+  const mid=(lo+hi)>>1,position=points[descending?end-mid:mid].x;
+  if(position<x)lo=mid+1;else hi=mid;
+ }
+ const index=descending?end-lo:lo,b=points[index];
+ if(!Number.isFinite(b.x)||b.y===null||!Number.isFinite(b.y))return null;
+ if(b.x===x)return b.y;
+ const a=points[descending?index+1:index-1];
+ if(!Number.isFinite(a.x)||a.y===null||!Number.isFinite(a.y))return null;
+ const start=log?Math.log10(a.x):a.x,span=(log?Math.log10(b.x):b.x)-start;
+ const offset=(log?Math.log10(x):x)-start;
+ const value=span===0?b.y:a.y+(b.y-a.y)*offset/span;
+ return Number.isFinite(value)?value:null;
 }
 export function clipWave(points:WavePoint[],start:number,stop:number,log=false):WavePoint[] {
  if(!points.length||!Number.isFinite(start)||!Number.isFinite(stop)||start>=stop)throw Error('测量范围无效');
@@ -27,20 +42,20 @@ export function clipWave(points:WavePoint[],start:number,stop:number,log=false):
  if(first>last)interior.reverse();
  return [{x:start,y:sampleAt(points,start,log)},...interior,{x:stop,y:sampleAt(points,stop,log)}];
 }
-export function measureWave(points:WavePoint[],measure:OutputSpec['measure'],analysis:CircuitResult['analysis']['kind'],unit:string):{value:number|null;unit:string;message:string}{
+export function measureWave(points:WavePoint[],measure:OutputSpec['measure'],analysis:CircuitResult['analysis']['kind'],unit:string,measurementVersion:string=simulationProtocols.measurement):{value:number|null;unit:string;message:string}{
  if(measure==='endError'||measure==='settlingTarget')return measureTimingTarget(points,measure,analysis,unit);
- const values=points.filter((p):p is {x:number;y:number}=>p.y!==null&&Number.isFinite(p.y));if(!values.length)return{value:null,unit,message:'没有有效数值'};
  const timeMeasure=measure==='rise'||measure==='settling',metricUnit=timeMeasure?'s':measure==='bandwidth'?'Hz':unit;
+ if(!points.length)return{value:null,unit:metricUnit,message:'没有有效数值'};
  if(timeMeasure&&analysis!=='tran')return{value:null,unit:metricUnit,message:'时间测量只适用于 TRAN'};
- if(points.some(p=>p.y===null))return{value:null,unit:metricUnit,message:'含缺失或未定义样本，不能据此判定指标'};
- const ys=values.map(p=>p.y),first=values[0],last=values.at(-1)!;
+ if(!points.every((p):p is {x:number;y:number}=>Number.isFinite(p.x)&&Number.isFinite(p.y)))return{value:null,unit:metricUnit,message:'含缺失或未定义样本，不能据此判定指标'};
+ const values=points,first=values[0],last=values.at(-1)!;
  if(measure==='zero'){
   if(analysis!=='dc')return{value:null,unit:'V',message:'零交点只用于 DC 电压扫描'};
   const crossings:number[]=[];for(let i=0;i<values.length;i++){const b=values[i],a=values[i-1];if(a&&a.y===0&&b.y===0)return{value:null,unit:'V',message:'存在零值平台，不能唯一确定失调'};if(b.y===0)crossings.push(b.x);else if(a&&a.y*b.y<0)crossings.push(a.x+(b.x-a.x)*(-a.y)/(b.y-a.y));}
   const unique=[...new Set(crossings)];return{value:unique.length===1?unique[0]:null,unit:'V',message:unique.length===1?'DC 相邻扫点线性插值；符号为使差分输出为零所需的输入电压':unique.length?'有多个零交点，失调不唯一':'扫描范围内没有零交点，请扩大输入扫描范围'};
  }
  if(measure==='last')return{value:last.y,unit:metricUnit,message:''};
- if(measure==='min'||measure==='max'||measure==='p2p'){let min=Infinity,max=-Infinity;for(const y of ys){min=Math.min(min,y);max=Math.max(max,y);}return{value:measure==='min'?min:measure==='max'?max:max-min,unit:metricUnit,message:''};}
+ if(measure==='min'||measure==='max'||measure==='p2p'){let min=Infinity,max=-Infinity;for(const {y} of values){min=Math.min(min,y);max=Math.max(max,y);}return{value:measure==='min'?min:measure==='max'?max:max-min,unit:metricUnit,message:''};}
  if(measure==='mean'||measure==='rms'){
   let area=0,span=0;for(let i=1;i<values.length;i++){const a=values[i-1],b=values[i],dx=Math.abs(b.x-a.x);area+=dx*(measure==='rms'?(a.y*a.y+a.y*b.y+b.y*b.y)/3:(a.y+b.y)/2);span+=dx;}
   const average=span?area/span:measure==='rms'?first.y*first.y:first.y;
@@ -52,12 +67,25 @@ export function measureWave(points:WavePoint[],measure:OutputSpec['measure'],ana
   return{value:a===null||b===null?null:b-a,unit:metricUnit,message:'以窗口起止值定义 10–90%，适用于单次正向建立过程'};
  }
  if(measure==='settling'){
+  const legacy=measurementVersion==='signal-lab-measurements-v1';
+  if(!legacy&&measurementVersion!==simulationProtocols.measurement)return{value:null,unit:metricUnit,message:'无法按该历史测量协议计算建立时间，请重新运行 TRAN'};
+  if(!legacy&&last.x<=first.x)return{value:null,unit:metricUnit,message:'建立时间需要正的测量窗口时长'};
   const amplitude=Math.abs(last.y-first.y),band=.02*amplitude;if(amplitude<=1e-15)return{value:null,unit:metricUnit,message:'窗口起止值相同，无法定义建立带'};
-  let outside=-1;for(let i=0;i<values.length;i++)if(Math.abs(values[i].y-last.y)>band)outside=i;
+  const low=last.y-band,high=last.y+band;
+  let outside=values.length-2;
+  for(;outside>=0;outside--){
+   const y=values[outside].y;
+   if(legacy?Math.abs(y-last.y)>band:y<low||y>high)break;
+  }
   if(outside<0)return{value:0,unit:metricUnit,message:'整个窗口均在末值 2% 带内'};
-  const a=values[outside],b=values[outside+1];if(!b||last.x-b.x<(last.x-first.x)*.05)return{value:null,unit:metricUnit,message:'末端保持窗口不足 5%，请延长 TRAN 后再判断'};
-  const edge=last.y+Math.sign(a.y-last.y)*band,t=a.x+(b.x-a.x)*(edge-a.y)/(b.y-a.y);
-  return{value:t-first.x,unit:metricUnit,message:'相对窗口起点、以末值为目标；含输入延迟，应延长窗口复核'};
+  const a=values[outside],b=values[outside+1],edge=a.y<last.y?low:high;
+  const offset=(b.x-a.x)*(edge-a.y)/(b.y-a.y),span=last.x-first.x;
+  // v1 reports interpolated entry but requires a sampled point to start the hold.
+  // v2 uses the same crossing for both, even across a long adaptive time step.
+  const held=legacy?last.x-b.x:last.x-a.x-offset;
+  const roundoff=legacy?0:16*Number.EPSILON*span;
+  if(held+roundoff<span*.05)return{value:null,unit:metricUnit,message:legacy?'历史测量 v1 按带内采样点计算，末端保持窗口不足 5%':'末端保持窗口不足 5%，请延长 TRAN 后再判断'};
+  return{value:legacy?a.x+offset-first.x:a.x-first.x+offset,unit:metricUnit,message:'相对窗口起点、以末值为目标；含输入延迟，应延长窗口复核'};
  }
  if(analysis!=='ac'||unit!=='dB')return{value:null,unit:'Hz',message:'带宽测量需要 AC 电压增益的 dB 输出'};
  const threshold=first.y-3;for(let i=1;i<values.length;i++){const a=values[i-1],b=values[i];if(a.y>threshold&&b.y<=threshold){const ratio=(threshold-a.y)/(b.y-a.y);return{value:10**(Math.log10(a.x)+(Math.log10(b.x)-Math.log10(a.x))*ratio),unit:'Hz',message:'相对于扫频起点增益的首次 −3 dB 交点'};}}
@@ -104,7 +132,7 @@ export function computeOutput(result:CircuitResult,spec:OutputSpec):ComputedOutp
  else if(spec.measure==='endError'||spec.measure==='settlingTarget')measurement=measureTimingTarget(measured,spec.measure,result.analysis.kind,unit,spec.target);
  else if(spec.measure==='zero'&&(result.analysis.kind!=='dc'||result.snapshot.devices.find(d=>d.id===result.analysis.source)?.kind!=='V'||display!=='real'))
   measurement={value:null,unit:'V',message:'输入失调需 DC 电压源扫描及实数电压输出'};
- else measurement=measureWave(measured,spec.measure,result.analysis.kind,unit);
+ else measurement=measureWave(measured,spec.measure,result.analysis.kind,unit,result.provenance?.measurementVersion);
  if(measurement.value!==null&&!Number.isFinite(measurement.value))measurement={...measurement,value:null,message:'数值范围溢出，无法判定指标'};
  let status:ComputedOutput['status']=measurement.value===null?'unavailable':'info',message=measurement.message;
  try{const low=spec.lower.trim()?parseEngineering(spec.lower):null,high=spec.upper.trim()?parseEngineering(spec.upper):null;if(low!==null&&high!==null&&low>high)throw Error('目标下限大于上限');if(measurement.value!==null&&(low!==null||high!==null))status=(low===null||measurement.value>=low)&&(high===null||measurement.value<=high)?'pass':'fail';}

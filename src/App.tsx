@@ -1,5 +1,5 @@
 import { defaultMosNumerics, validateMosNumerics } from './mosNumerics';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Microchip, ArrowRight, BookOpen, Check, ChevronRight, Menu, NotebookPen, PanelLeftClose, Waves } from 'lucide-react';
 import { defaults, validateParams } from './models';
 import type { LessonId, Params } from './models';
@@ -14,7 +14,6 @@ import type { Experiment } from './storage';
 import { defaultMosStimulus, validateMosStimulus } from './mosStimulus';
 import { defaultMosDesign, validateMosDesign } from './mosDesign';
 import { useSpiceConnection } from './useSpiceConnection';
-import { ExplorePanel } from './components/ExplorePanel';
 import { explorationParams, explorations, findingNote, validateExplorationProgress, validateExplorationSessions } from './explorations';
 import type { Exploration, Trend } from './explorations';
 import { ExplorationContext } from './components/ExplorationDock';
@@ -27,9 +26,9 @@ import './course-pages.css';
 import { courseVersion } from './buildInfo';
 import { captureCourseExperimentSnapshot,restoreCourseExperimentSnapshot } from './courseExperimentSnapshot';
 const ids = lessonIds;
+const ExplorePanel = lazy(() => import('./components/ExplorePanel').then(m => ({ default: m.ExplorePanel })));
 const Lab=lazy(()=>import('./components/Lab').then(m=>({default:m.Lab})));
 const ExtraLab=lazy(()=>import('./components/ExtraLab').then(m=>({default:m.ExtraLab})));
-const SchematicWorkbench = lazy(() => import('./components/SchematicWorkbench'));
 const SramLab = lazy(() => import('./components/SramLab').then(m => ({ default: m.SramLab })));
 const DigitalLab = lazy(() => import('./components/DigitalLab').then(m => ({ default: m.DigitalLab })));
 const AcquisitionProject = lazy(() => import('./components/AcquisitionProject').then(m => ({ default: m.AcquisitionProject })));
@@ -37,31 +36,15 @@ const CourseMeasurements = lazy(() => import('./components/CourseMeasurements'))
 function initialParams() {
   return readStored('params', defaults, validateCourseParams);
 }
-export default function App() {
-  const [workbench, setWorkbench] = useState(() => location.hash === '#workbench');
-  const previousCourse = useRef('#folded');
-  useEffect(() => {
-    const update = (event: HashChangeEvent) => {
-      const open = location.hash === '#workbench';
-      if(open){
-        const previousHash = new URL(event.oldURL).hash;
-        if(previousHash !== '#workbench')previousCourse.current = previousHash || '#intro';
-      }
-      setWorkbench(open);
-    };
-    window.addEventListener('hashchange', update);
-    return () => window.removeEventListener('hashchange', update);
-  }, []);
-  return workbench ? <Suspense fallback={<p>正在加载电路工作台…</p>}><SchematicWorkbench courseLink={previousCourse.current}/></Suspense> : <CourseApp/>;
-}
-function CourseApp() {
+export default function CourseApp() {
   const navigationRef = useRef<HTMLElement>(null);
   const observation = useRef<{lesson:LessonId;page:string;spec:Exploration}|null>(null);
   const [route,setRoute] = useState(() => readCourseLocation(location.hash)), [allParams, setAllParams] = useState(initialParams);
   const {lesson,tab,page}=route, pages=coursePages(lesson,tab), currentPage=pages.find(p=>p.id===page)!;
   const pageHeading=useRef<HTMLHeadingElement>(null), firstPage=useRef(true);
-  const [answers, setAnswers] = useState<Record<string, number | null>>(() => readStored('answers', {}, v => { if (!v || typeof v !== 'object') return {}; return Object.fromEntries(Object.entries(v).filter(([k, n]) => ids.includes(k as LessonId) && (k !== 'opamp' || readStored<number>('opamp-model-version', 1) === 2) && Number.isInteger(n) && Number(n) >= 0 && Number(n) < 3)); }));
-  const [completed, setCompleted] = useState<LessonId[]>(() => readStored('completed', [], v => Array.isArray(v) ? [...new Set(v.filter(id => ids.includes(id) && (id !== 'opamp' || readStored<number>('opamp-model-version', 1) === 2)))] : []));
+  const [legacyOpamp] = useState(() => readStored<number>('opamp-model-version', 1) !== 2);
+  const [answers, setAnswers] = useState<Record<string, number | null>>(() => readStored('answers', {}, v => { if (!v || typeof v !== 'object') return {}; return Object.fromEntries(Object.entries(v).filter(([k, n]) => ids.includes(k as LessonId) && (k !== 'opamp' || !legacyOpamp) && Number.isInteger(n) && Number(n) >= 0 && Number(n) < 3)); }));
+  const [completed, setCompleted] = useState<LessonId[]>(() => readStored('completed', [], v => Array.isArray(v) ? [...new Set(v.filter(id => ids.includes(id) && (id !== 'opamp' || !legacyOpamp)))] : []));
   const [notes, setNotes] = useState<Record<string, string>>(() => readStored('notes', {}, v => v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, value]) => ids.includes(k as LessonId) && typeof value === 'string' && value.length <= 20000)) : {}));
   const [records, setRecords] = useState<Experiment[]>(() => readStored('records', [], validateExperiments));
   const [compares, setCompares] = useState<Partial<Record<LessonId, Params>>>(() => {
@@ -121,11 +104,30 @@ function CourseApp() {
     document.addEventListener('keydown', keyboard); media.addEventListener('change', resize);
     return () => { document.body.style.overflow = previousOverflow; document.removeEventListener('keydown', keyboard); media.removeEventListener('change', resize); if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true }); };
   }, [mobileNav]);
+  // Never write a validated fallback back to storage simply because the course mounted.
+  const settings = useMemo(() => ({
+    params: allParams, answers, completed, notes, records,
+    'mos-design-v1': mosDesign, 'mos-stimulus-v1': mosStimulus, 'mos-numerics-v1': mosNumerics,
+    'explorations-v1': explorationProgress, 'exploration-sessions-v1': explorationSessions,
+  }), [allParams, answers, completed, notes, records, mosDesign, mosStimulus, mosNumerics, explorationProgress, explorationSessions]);
+  const previousSettings = useRef<typeof settings | null>(null);
+  const migrateOpamp = useRef(legacyOpamp);
   useEffect(() => {
-    const ok = [writeStored('params', allParams), writeStored('answers', answers), writeStored('completed', completed), writeStored('notes', notes), writeStored('records', records), writeStored('opamp-model-version', 2), writeStored('mos-design-v1', mosDesign), writeStored('mos-stimulus-v1', mosStimulus), writeStored('mos-numerics-v1', mosNumerics)].every(Boolean);
+    const previous = previousSettings.current;
+    let ok = true;
+    for (const key of Object.keys(settings) as (keyof typeof settings)[]) {
+      if (!previous || settings[key] === previous[key]) continue;
+      if (migrateOpamp.current && (key === 'answers' || key === 'completed')) continue;
+      if (!writeStored(key, settings[key])) ok = false;
+    }
+    // Only promote the version after both records have dropped the old op-amp progress.
+    if (migrateOpamp.current && (!previous || settings.answers !== previous.answers || settings.completed !== previous.completed)) {
+      if (writeStored('answers', settings.answers) && writeStored('completed', settings.completed) && writeStored('opamp-model-version', 2)) migrateOpamp.current = false;
+      else ok = false;
+    }
+    previousSettings.current = settings;
     if (!ok) setToast('浏览器存储不可用。当前操作仍有效，请导出实验记录备份。');
-  }, [allParams, answers, completed, notes, records, mosDesign, mosStimulus, mosNumerics]);
-  useEffect(() => { if (![writeStored('explorations-v1', explorationProgress), writeStored('exploration-sessions-v1', explorationSessions)].every(Boolean)) setToast('探索进度暂时无法保存；当前实验仍可继续。'); }, [explorationProgress, explorationSessions]);
+  }, [settings]);
   function navigate(id: LessonId, targetTab: CourseTab = 'principles', targetPage?:string) {
     const href=courseHref(id,targetTab,targetPage);
     if(location.hash!==href)location.hash=href;
@@ -207,9 +209,9 @@ function CourseApp() {
               <LessonBoundary key={lesson+'-'+tab+'-'+page}>
               {tab==='principles'&&<Theory lesson={lesson} page={page} params={params} onExperiment={id=>navigate(lesson,'lab',id)}/>}
               {tab==='lab'&&(page==='overview'?<LabDirectory route={route} pages={pages}/>:
-                page==='explore'?<ExplorePanel lesson={lesson} params={params} session={explorationSession} done={explorationProgress.done}
+                page==='explore'?<Suspense fallback={<p>正在加载探索实验…</p>}><ExplorePanel lesson={lesson} params={params} session={explorationSession} done={explorationProgress.done}
                   onStart={startExploration} onParams={applyParams} onRestore={restoreExploration} onObserve={observe}
-                  onDone={id=>setExplorationProgress(v=>v.done.includes(id)?v:{version:1,done:[...v.done,id]})} onChallenge={()=>focusTab('challenge')} onSaveFinding={saveFinding}/>:
+                  onDone={id=>setExplorationProgress(v=>v.done.includes(id)?v:{version:1,done:[...v.done,id]})} onChallenge={()=>focusTab('challenge')} onSaveFinding={saveFinding}/></Suspense>:
                 page==='acquisition'?<Suspense fallback={<p>正在加载联合项目…</p>}><AcquisitionProject lesson={lesson}/></Suspense>:
                 page==='measurements'?<Suspense fallback={<p>正在加载课程测量…</p>}><CourseMeasurements lesson={lesson} params={params} connection={spiceConnection}/></Suspense>:
                 lesson==='digital'?<Suspense fallback={<p>正在加载数字 CMOS 实验…</p>}><DigitalLab page={page} params={params} setParam={updateParam} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} connection={spiceConnection}/></Suspense>:

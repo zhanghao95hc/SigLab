@@ -32,7 +32,14 @@ export function validateWorkbenchHistory(raw:unknown):WorkbenchHistory{
   const notes=object(r.calculatorNotes);
   if(!run.result||typeof notes.at!=='number'||!Number.isSafeInteger(notes.at)||notes.at<0)throw Error('运行快照的计算器记录无效');
   run.calculatorNotes={at:notes.at,definitions:validateCalculations(notes.definitions)};
- }if(r.setup!==undefined)run.setup=validateExperiment(r.setup);if(r.buildId!==undefined)run.buildId=str(r.buildId);if(r.courseVersion!==undefined)run.courseVersion=str(r.courseVersion);const provenance=r.provenance===undefined?run.result?.provenance:r.provenance;if(provenance!==undefined)run.provenance=validateSimulationProvenance(provenance);return run;});
+ }if(r.setup!==undefined)run.setup=validateExperiment(r.setup);if(r.buildId!==undefined)run.buildId=str(r.buildId);if(r.courseVersion!==undefined)run.courseVersion=str(r.courseVersion);
+ const provenance=r.provenance===undefined?run.result?.provenance:r.provenance;
+ if(provenance!==undefined){
+  run.provenance=validateSimulationProvenance(provenance);
+  // The waveform and specifications views read the protocol from the result.
+  if(run.result&&!run.result.provenance)run.result.provenance=run.provenance;
+ }
+ return run;});
  const bounded=boundedRuns(runs),active=h.activeId===null?null:str(h.activeId),reference=h.referenceId===null?null:str(h.referenceId);
  if(active!==null&&!ids.has(active)||reference!==null&&!runs.some(r=>r.id===reference&&r.result))throw Error('历史选择指向不存在的运行');
  return{version:1,runs:bounded,activeId:bounded.some(r=>r.id===active)?active:null,referenceId:bounded.some(r=>r.id===reference)?reference:null};

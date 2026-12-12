@@ -36,7 +36,11 @@ export function validateBatchRecord(raw:unknown,rawItems:unknown[]):Context{
  });
  if(batch.kind==='sweep'){
   if(data.id!==batch.id||data.cellId!==(batch.cell_id||null))throw Error('扫描批次标识不一致');
-  validateSweepReports([{...data,state:batch.state==='running'||batch.state==='stopping'?'interrupted':batch.state,rows}]);
+  // SQLite keeps the last per-row checkpoint when the batch stops, as get() does on replay.
+  const restoredRows=batch.state==='stopped'
+   ? rows.map(row=>row.state==='waiting'||row.state==='running'?{...row,state:'stopped'}:row)
+   : rows;
+  validateSweepReports([{...data,state:batch.state==='running'||batch.state==='stopping'?'interrupted':batch.state,rows:restoredRows}]);
   return {batch,items};
  }
  if(batch.kind==='monte'){

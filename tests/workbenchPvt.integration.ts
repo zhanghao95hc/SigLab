@@ -86,9 +86,10 @@ test('matrix restart recovers only outstanding points using the same condition a
  try{
   const plan=foldedPvtPlan();plan.corners=['TT'];plan.voltages=[3.3];plan.temperatures=[27];
   const id=crypto.randomUUID();
-  api.start({kind:'pvt',id,plan,parallelism:1});
+  api.start({kind:'pvt',id,plan,parallelism:2});
   await started;api.stop(id);release();const first=await settled(api,id);
   assert.equal(first.unfinished,2);assert.equal(first.report.rows[1].state,'stopped');
+  assert.equal(first.failed,0);assert.equal(first.runIds.length,1);
   api.close();
   const db=new DatabaseSync(file);db.prepare("UPDATE batches SET state='running' WHERE id=?").run(id);db.close();
   api=new WorkbenchBatches(file,new SimulationQueue(1),(g,n)=>simulateSchematic(g,undefined,n));

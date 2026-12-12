@@ -29,7 +29,7 @@ import { namedSchematicNets, netGuideLinks } from '../schematicNetHighlight';
 import { advancedSchematicExample, extraExamples, extraExampleNames, measureScIntegrator, scIntegratorWorkbenchSetup } from '../schematicExamples';
 import type { ExtraExampleName } from '../schematicExamples';
 import { measureSramArray, sramArrayWorkbenchSetup, weakWriteCell, weakWriteWidth } from '../sramArrayWorkbench';
-import { useSessionState, useStoredSessionState } from '../useSessionState';
+import { useSessionState, useStoredSessionState, useValidatedSessionDraft } from '../useSessionState';
 import { postSimulation, SimulationRequestError } from '../simulationRequest';
 import { download } from '../storage';
 import { Plot } from './Plot';
@@ -61,7 +61,7 @@ import '../workbench-workspace.css';
 
 type Tool = 'select' | 'wire' | 'place' | 'pan' | 'label' | 'probe' | 'differential';
 const ResultBatchBrowser=lazy(()=>import('./ResultBatchBrowser').then(m=>({default:m.ResultBatchBrowser})));
-type Selection = { kind: 'device' | 'wire' | 'label'; id: string } | null;
+type Selection = { kind: 'device'; id: string; pin?: string } | { kind: 'wire' | 'label'; id: string } | null;
 function sramAssistEnabled(dc: string) {
  try { return parseEngineering(dc) > .9; } catch { return false; }
 }
@@ -172,7 +172,8 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  const workspace=useRef<HTMLDivElement>(null),resizing=useRef(false);
  const savedHistory=useWorkbenchHistory(),runs=savedHistory.history.runs,referenceRun=runs.find(r=>r.id===savedHistory.history.referenceId)||null;
  const setReferenceRun=(run:WorkbenchRun|null)=>savedHistory.compare(run?.id||null);
- const [legacyGraph, setLegacyGraph] = useStoredSessionState('@schematic-graph', 'schematic-v1', schematicExample('rc'), validateSchematic);
+ const legacyDraft = useValidatedSessionDraft('@schematic-graph', graphKey, schematicExample('rc'), validateSchematic);
+ const {value:legacyGraph,save:setLegacyGraph}=legacyDraft;
  const [legacySetup,setLegacySetup]=useStoredSessionState('@schematic-experiment','schematic-experiment-v1',defaultExperiment(legacyGraph),validateExperiment);
  const work=useWorkbenchProject(), [showProject,setShowProject]=useState(false);
  const dirtyLayers=useMemo(()=>frames.map(f=>f.original!==f.draft&&JSON.stringify(f.draft)!==JSON.stringify(f.original)),[frames]);
@@ -180,7 +181,8 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  const rootGraph=work.working?.graph ?? legacyGraph, graph=frame?.draft.graph??rootGraph, testSetup=work.working?.setup ?? legacySetup;
  const inspectTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  useEffect(()=>()=>clearTimeout(inspectTimer.current),[graph]);
- const unsaved=dirtyLayers.includes(true);
+ const legacyDirty=!work.project&&legacyGraph!==legacyDraft.saved;
+ const unsaved=dirtyLayers.includes(true)||legacyDirty;
  useEffect(()=>{
   if(!unsaved)return;
   const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
@@ -290,13 +292,26 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  const selectedMosDimensions=selectedDevice&&['NMOS','PMOS'].includes(selectedDevice.kind)?mosDimensions(selectedDevice):null;
  const selectedWire = selected?.kind === 'wire' ? graph.wires.find(w => w.id === selected.id) : undefined;
  const selectedLabel = selected?.kind === 'label' ? (graph.labels || []).find(l => l.id === selected.id) : undefined;
- const selectedTerminal=selectedWire?.a??selectedLabel?.anchor??(selectedDevice?{device:selectedDevice.id,pin:localPins(selectedDevice).find(p=>p.pin==='d')?.pin??localPins(selectedDevice)[0]?.pin}:undefined);
+ const selectedPin = selected?.kind === 'device' ? selected.pin : undefined;
+ const selectedTerminal = selectedWire?.a ?? selectedLabel?.anchor ?? (selectedDevice
+  ? {device: selectedDevice.id, pin: selectedPin ?? localPins(selectedDevice)[0]?.pin}
+  : undefined);
  const selectedNet=selectedTerminal?compiled.pinNodes[pinKey(selectedTerminal)]:undefined;
- const selectedOperatingPoint=!stale&&selectedDevice?result?.mosOperatingPoints.find(m=>m.path===selectedDevice.id||m.path.startsWith(selectedDevice.id+'.')):undefined;
+ function operatingPointFor(id: string) {
+  return result?.mosOperatingPoints.find(point => point.path === id || point.path.startsWith(id + '/'));
+ }
+ const selectedOperatingPoint = !stale && selectedDevice ? operatingPointFor(selectedDevice.id) : undefined;
  function openSelectionProperties(){setDocksEngaged(true);setLayout(v=>({...v,focused:false,properties:true}));if(narrow)setDrawer('properties');}
- function addSelectedWave(){if(!selectedTerminal)return;setFirstProbe(null);addVoltageOutput(selectedNet!);setProbe(pinKey(selectedTerminal));openPane('plot');}
+ function addSelectedWave(){
+  if(!selectedTerminal || !selectedNet || !addVoltageOutput(selectedNet))return;
+  setFirstProbe(null);setProbe(pinKey(selectedTerminal));openPane('plot');
+ }
  function selectPositive(){if(!selectedNet)return;setFirstProbe({graph,node:selectedNet});setTool('differential');setMessage('正端 '+selectedNet+' 已选，请点击另一网络作为负端。');}
- function calculateSelection(){if(!selectedNet)return;const kind=result?.analysis.kind??graph.analysis.kind;setCalculatorDraft({id:crypto.randomUUID(),formula:'V('+selectedNet+')',name:'网络 '+selectedNet,resultAt:result?.at??'',analysis:kind==='op'?'tran':kind});openPane('calculator');}
+ function calculateSelection(){
+  if(!selectedNet || !result || result.noise || result.analysis.kind==='op')return;
+  setCalculatorDraft({id:crypto.randomUUID(),formula:'V('+selectedNet+')',name:'网络 '+selectedNet,resultAt:result.at,analysis:result.analysis.kind});
+  openPane('calculator');
+ }
 
  const originalPositions=useMemo(()=>pinPositions(graph.devices),[graph.devices]);
  const positions = rendering.devices===graph.devices ? originalPositions : pinPositions(rendering.devices);
@@ -348,6 +363,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
    if(seen.size!==changes.length)throw Error('待更新的工程电路已经移除。');
    work.save({...project,cells});
   }else{
+   if(legacyDraft.unreadable||legacyDirty)throw Error('请先保存父图或恢复已保存版本。');
    const change=changes[0];
    const next=target(change),setup=rebindHierarchySetup(testSetup,rootGraph,next);
    const storedGraph=localStorage.getItem(graphKey),storedSetup=localStorage.getItem(setupKey),stamp=frames[0]?.stamp;
@@ -539,7 +555,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  }
  function openMos(d:Device){
   if(d.kind==='NMOS'||d.kind==='PMOS')setMosPath(d.id);
-  else if(d.kind==='X'){const child=result?.mosOperatingPoints?.find(p=>p.path.startsWith(d.id+'/'));if(child)setMosPath(child.path);}
+  else if(d.kind==='X'){const child=operatingPointFor(d.id);if(child)setMosPath(child.path);}
  }
  function pointerUp(e: ReactPointerEvent<SVGSVGElement>) {
   const right = rightDrag.current;
@@ -581,7 +597,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
   else if (l) commit({ ...graph, labels: (graph.labels || []).map(old => old.id === l.id ? l : old) });
   else if (active?.type === 'device' && active.id && !active.moved) {
    const clicked = graph.devices.find(device => device.id === active.id);
-   if (clicked && result?.mosOperatingPoints?.some(p => p.path === clicked.id || p.path.startsWith(clicked.id + '/'))) {
+   if (clicked && operatingPointFor(clicked.id)) {
     // Give the second click time to enter the symbol before the floating OP window can cover it.
     if(clicked.kind==='X')inspectTimer.current=setTimeout(()=>openMos(clicked),500);
     else openMos(clicked);
@@ -647,7 +663,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
   if(tool==='probe'||tool==='differential'){pickProbe(t);return;}
   setPairedProbe(null);setProbe(pinKey(t));
   if (tool === 'select') {
-   setSelected({kind:'device', id:t.device});
+   setSelected({kind:'device', id:t.device, pin:t.pin});
    setSelectionIds([t.device]);
   }
   if (tool === 'label') return addLabel(t);
@@ -685,7 +701,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  function locateDevice(id:string,terminal?:Terminal){
   const device=graph.devices.find(d=>d.id===id);
   if(!device)return;
-  cancel();clearNetHighlight();setSelected({kind:'device',id});setSelectionIds([id]);
+  cancel();clearNetHighlight();setSelected({kind:'device',id,pin:terminal?.pin});setSelectionIds([id]);
   setProbe(terminal?pinKey(terminal):'');
   const position=terminal&&positions.get(pinKey(terminal));
   centerCanvas(position?[position]:[device,...pins(device)]);
@@ -704,7 +720,12 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  }
  function addVoltageOutput(positive:string,negative='0'){
   const label=negative==='0'?'V('+positive+')':'V('+positive+','+negative+')';
-  if(testSetup.outputs.some(o=>o.kind==='voltage'&&o.positive===positive&&o.negative===negative)){setMessage(label+' 已在输出列表中');return true;}
+  const existing = testSetup.outputs.find(o=>o.kind==='voltage'&&o.positive===positive&&o.negative===negative);
+  if(existing){
+   if(!existing.enabled)setTestSetup(v=>withExperimentOutputs(v,v.outputs.map(o=>o.id===existing.id?{...o,enabled:true}:o)));
+   setMessage(label+(existing.enabled?' 已在输出列表中':' 已重新启用'));
+   return true;
+  }
   if(testSetup.outputs.length>=12){setMessage('最多 12 个输出');return false;}
   const output={...defaultOutput(positive,crypto.randomUUID()),label,negative};
   setTestSetup(v=>withExperimentOutputs(v,[...v.outputs,output]));setMessage('已添加 '+label+' 到波形与指标。');return true;
@@ -873,6 +894,13 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
   </div>{Boolean(connection.queue?.waiting)&&<span className="wb-queue-indicator" role="status">仿真队列 · {connection.queue!.running} 运行 / {connection.queue!.waiting} 等待</span>}</div>}
   {!frame&&work.project&&<div className="wb-project-path"><button onClick={()=>setShowProject(true)} title="打开工程电路列表">{work.project.name}</button><span aria-hidden="true">/</span><span>{graph.title||'未命名电路'}</span></div>}
   {!frame&&work.error&&<p className="wb-project-notice" role="status">{work.dirty?'工程编辑尚未保存。':''}{work.error} {work.dirty&&<button onClick={()=>{const cell=work.discardDraft();if(cell)openProjectCell(cell.graph);}}>恢复已保存版本</button>}</p>}
+  {!frame&&!work.project&&(legacyDraft.unreadable||legacyDraft.error)&&<p className="wb-project-notice" role="status" aria-label="原理图保存状态">
+   {legacyDraft.unreadable?'本地图纸无法读取，原始数据已保留。当前图纸仅供临时编辑。':'原理图尚未保存。'}
+   {legacyDraft.error} {legacyDirty&&'草稿仅保留在当前页面，刷新会丢失未保存的修改。'}
+   {legacyDraft.unreadable?<><button onClick={()=>download('signal-lab-schematic-original.json',legacyDraft.raw!,'application/json')}>导出原始数据</button>
+    <button onClick={()=>setLegacyGraph(legacyGraph,true)}>备份原始数据并保存当前图纸</button></>:
+    legacyDirty&&<button onClick={()=>{legacyDraft.discard();openProjectCell(legacyDraft.saved);}}>恢复已保存版本</button>}
+  </p>}
   <div className="wb-workspace" data-mode={displayMode} ref={workspace} style={{'--drawing-ratio':`${liveRatio??layout.ratio}%`} as CSSProperties}><div className="wb-drawing" hidden={!drawingVisible} role="region" aria-label="原理图工作区" tabIndex={0}>
   <div className="sch-layout" data-library-open={!narrow&&showLibrary} data-properties-open={!narrow&&showProperties}>
    <aside id="workbench-library" className="sch-library wb-drawer" hidden={!showLibrary} tabIndex={-1}><button className="wb-drawer-close wb-mobile-only" onClick={closeDrawer}>关闭器件库</button><h2>器件库</h2><p>选择器件，再点击画布放置</p><div className="sch-palette">{(['NMOS', 'PMOS', 'R', 'C', 'L', 'I', 'S', 'GND', 'J'] as DeviceKind[]).map(k => <button className={tool === 'place' && placing.kind === k ? 'active' : ''} key={k} onClick={() => { setPlacing({ kind: k }); setTool('place'); setStartPin(null); if(narrow){setDrawer(null);svg.current?.focus({preventScroll:true});} }}><svg className="sch-palette-symbol" viewBox="-52 -48 104 104" aria-hidden="true"><Symbol device={newDevice(k,'palette',0,0)}/></svg><span>{deviceNames[k]}</span></button>)}{['VDC', 'VAC', 'VPULSE', 'VSIN'].map(preset => <button key={preset} onClick={() => { setPlacing({ kind: 'V', preset }); setTool('place'); setStartPin(null); if(narrow){setDrawer(null);svg.current?.focus({preventScroll:true});} }}>{preset}</button>)}</div><h2>子电路 symbol</h2><div className="sch-user-cells">{library.map(cell => <button key={cell.id} title={`${cell.library}/${cell.name}`} onClick={() => chooseCell(cell)}>{cell.name} · {cell.ports.length} 端</button>)}</div>{!frame&&<button onClick={() => { cancel(); setInspectCell(null); setLibraryMode('manage'); }}>管理 / 导入库</button>}{!frame&&<><h2>入门电路</h2><button onClick={() => example('rc')}>RC 低通 / 阶跃</button><button onClick={() => example('mos')}>MOS 共源放大器</button><button onClick={() => example('inverter')}>CMOS 反相器</button>{extraExampleNames.map(name => <button key={name} onClick={() => example(name)}>{extraExamples[name].title}</button>)}<p>载入示例可撤销。工程单位：k、meg、m、u、n、p；1u = 10⁻⁶。</p></>}</aside>
@@ -888,7 +916,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
     onReturn={()=>leaveInstance()} onSave={saveInstance}/>}<div className="sch-toolbar"><div className="sch-tool-group" role="group" aria-label="绘图工具">{([['select', '选择 / 拖动',MousePointer2], ['wire', '连线',Cable], ['pan', '平移',Hand], ['label','放置 Label L',Tag], ['probe', '添加电压探针',Crosshair], ['differential','差分探针',Crosshair]] as const).filter(([id])=>!frame||(id!=='probe'&&id!=='differential')).map(([id, label,Icon]) => <button key={id} title={label} aria-pressed={tool === id} className={tool === id ? 'active' : ''} onClick={() => { setTool(id); setStartPin(null); }}><Icon size={15}/>{label}</button>)}</div><div className="sch-tool-group" aria-label="撤销与重做"><button title="撤销" disabled={!past.length} onClick={undo}><Undo2 size={15}/>撤销</button><button title="重做" disabled={!future.length} onClick={redo}><Redo2 size={15}/>重做</button></div><details className="wb-edit-commands" onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget as Node))e.currentTarget.open=false;}} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}}><summary>更多编辑</summary><div className="wb-edit-popup">{!frame&&<div className="sch-tool-group" role="group" aria-label="子电路工具"><button onClick={() => { cancel(); setLibraryMode('pack'); }}>封装子电路</button><button onClick={() => { cancel(); setInspectCell(null); setLibraryMode('manage'); }}>子电路库</button></div>}<div className="sch-tool-group" role="group" aria-label="编辑工具"><button disabled={!selectedDevice} onClick={rotate}>旋转 R</button><button disabled={!selectionIds.length} onClick={duplicate}>复制 C</button><button disabled={!selectionIds.length} onClick={mirror}>镜像 M</button><button disabled={!selected} onClick={remove}>删除</button><button onClick={e=>{const b=e.currentTarget.getBoundingClientRect();setContextMenu({x:Math.min(innerWidth-225,b.left),y:Math.min(innerHeight-355,b.bottom+5)});}}>编辑菜单</button></div></div></details><div className="sch-tool-group sch-view-tools" role="group" aria-label="画布视图"><button onClick={() => zoom(.8)} aria-label="放大画布"><ZoomIn size={16}/></button><output aria-label="工作台缩放比例" title="相对初始图纸比例">{Math.round(initialView.w/view.w*100)}%</output><button onClick={() => zoom(1.25)} aria-label="缩小画布"><ZoomOut size={16}/></button><button onClick={() => fit()}><Maximize2 size={15}/>适配</button><button onClick={()=>setView(initialView)}>复位视图</button></div></div>
     <SchematicNavigator graph={graph} pinNodes={compiled.pinNodes} markers={compiled.markers} errors={compiled.errors} dcFindings={dcFindings} inCell={!!frame}
      onPin={p=>locateDevice(p.device,p)} onDevice={locateDevice} onNet={locateNets} onCheckMode={setShowCheckPins}/>
-    <SchematicSelectionInfo device={selectedDevice} wire={selectedWire} label={selectedLabel}
+    <SchematicSelectionInfo device={selectedDevice} pin={selectedPin} wire={selectedWire} label={selectedLabel}
      pinNodes={compiled.pinNodes} namedWire={!!(selectedWire && namedWireNet(selectedWire))} deviceCount={selectionIds.length}/>
     <div className="sch-routing-tools" hidden={tool!=='label'&&tool!=='wire'}><label>Label 名称<input aria-label="待放置 Label 名称" value={labelName} maxLength={24} onChange={e => setLabelName(e.target.value)}/></label><button disabled={!startPin} onClick={() => setVerticalFirst(v => !v)}>转折方向：{verticalFirst ? '先竖后横' : '先横后竖'}</button><span>W 连线 · 空白处定折点 · Shift 换方向 · 点击已有线建立分支</span></div>
     <div className="sch-canvas-stage">
@@ -909,7 +937,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
       </g>;
      })}
      {tool === 'select' && selectedWire && !previewing && (() => { const w = rendering.wires.find(w => w.id === selectedWire.id)!, route = wireRoute(w, positions); return <g className="sch-wire-handles" data-label-net={namedWireNet(w)}>{route.slice(1, -1).map((p, i) => <circle key={`c${i}`} data-wire-corner={`${w.id}:${i + 1}`} aria-label={`导线折点 ${i + 1}`} cx={p.x} cy={p.y} r="5" onPointerDown={e => wireHandleDown(e, selectedWire, i + 1, 'corner')}/>)}{route.slice(1).map((p, i) => <rect key={`s${i}`} data-wire-segment={`${w.id}:${i}`} aria-label={`导线线段 ${i + 1}`} x={(p.x + route[i].x) / 2 - 4} y={(p.y + route[i].y) / 2 - 4} width="8" height="8" onPointerDown={e => wireHandleDown(e, selectedWire, i, 'segment')}/> )}</g>; })()}
-     {rendering.devices.map(d => <g key={d.id} data-device={d.id} transform={`translate(${d.x} ${d.y})`} className={`sch-device ${(selected?.kind === 'device' && selected.id === d.id) || selectionIds.includes(d.id) ? 'selected' : ''}`} role={['NMOS','PMOS','X'].includes(d.kind)?'button':undefined} aria-label={['NMOS','PMOS','X'].includes(d.kind)?`${d.id} ${d.kind} 器件`:undefined} tabIndex={['NMOS','PMOS','X'].includes(d.kind)?0:undefined} onKeyDown={e=>{if((e.key==='Enter'||e.key===' ')&&['NMOS','PMOS','X'].includes(d.kind)){e.preventDefault();e.stopPropagation();setSelected({kind:'device',id:d.id});if(d.kind==='X')enterInstance(d);else if(!frame)openMos(d);}}} onPointerDown={e => deviceDown(e, d)} onDoubleClick={() => { if(d.kind==='X')enterInstance(d); }}><rect className="sch-device-hit" x={d.kind === 'X' ? -(d.rotation % 180 ? symbolSize(d).height : symbolSize(d).width) / 2 - 10 : -45} y={d.kind === 'X' ? -(d.rotation % 180 ? symbolSize(d).width : symbolSize(d).height) / 2 - 10 : -44} width={d.kind === 'X' ? (d.rotation % 180 ? symbolSize(d).height : symbolSize(d).width) + 20 : 90} height={d.kind === 'X' ? (d.rotation % 180 ? symbolSize(d).width : symbolSize(d).height) + 20 : d.kind === 'GND' || d.kind === 'J' ? 70 : 88}/><Symbol device={d}/><text className="sch-device-name" x={d.kind === 'X' ? 0 : 50} y={d.kind === 'X' ? symbolSize(d).height / 2 + 20 : -15} textAnchor={d.kind === 'X' ? 'middle' : 'start'}>{d.id}</text><MosAnnotation device={d}/>{!['NMOS','PMOS'].includes(d.kind)&&<text className="sch-device-value" x={['R','C','L'].includes(d.kind) && d.rotation % 180 !== 0 ? 0 : 50} y={['R','C','L'].includes(d.kind) && d.rotation % 180 !== 0 ? 36 : d.kind === 'PMOS' && d.rotation === 180 ? 18 : 3} textAnchor={['R','C','L'].includes(d.kind) && d.rotation % 180 !== 0 ? 'middle' : 'start'}>{d.values.value || (d.values.w ? `${d.values.w}/${d.values.l}` : d.kind === 'V' || d.kind === 'I' ? `${d.values.wave} ${d.values.dc}` : '')}</text>}</g>)}
+     {rendering.devices.map(d => <g key={d.id} data-device={d.id} transform={`translate(${d.x} ${d.y})`} className={`sch-device ${(selected?.kind === 'device' && selected.id === d.id) || selectionIds.includes(d.id) ? 'selected' : ''}`} role={['NMOS','PMOS','X'].includes(d.kind)?'button':undefined} aria-label={['NMOS','PMOS','X'].includes(d.kind)?`${d.id} ${d.kind} 器件`:undefined} tabIndex={['NMOS','PMOS','X'].includes(d.kind)?0:undefined} onKeyDown={e=>{if((e.key==='Enter'||e.key===' ')&&['NMOS','PMOS','X'].includes(d.kind)){e.preventDefault();e.stopPropagation();setSelected({kind:'device',id:d.id});setSelectionIds([d.id]);if(d.kind==='X')enterInstance(d);else if(!frame)openMos(d);}}} onPointerDown={e => deviceDown(e, d)} onDoubleClick={() => { if(d.kind==='X')enterInstance(d); }}><rect className="sch-device-hit" x={d.kind === 'X' ? -(d.rotation % 180 ? symbolSize(d).height : symbolSize(d).width) / 2 - 10 : -45} y={d.kind === 'X' ? -(d.rotation % 180 ? symbolSize(d).width : symbolSize(d).height) / 2 - 10 : -44} width={d.kind === 'X' ? (d.rotation % 180 ? symbolSize(d).height : symbolSize(d).width) + 20 : 90} height={d.kind === 'X' ? (d.rotation % 180 ? symbolSize(d).width : symbolSize(d).height) + 20 : d.kind === 'GND' || d.kind === 'J' ? 70 : 88}/><Symbol device={d}/><text className="sch-device-name" x={d.kind === 'X' ? 0 : 50} y={d.kind === 'X' ? symbolSize(d).height / 2 + 20 : -15} textAnchor={d.kind === 'X' ? 'middle' : 'start'}>{d.id}</text><MosAnnotation device={d}/>{!['NMOS','PMOS'].includes(d.kind)&&<text className="sch-device-value" x={['R','C','L'].includes(d.kind) && d.rotation % 180 !== 0 ? 0 : 50} y={['R','C','L'].includes(d.kind) && d.rotation % 180 !== 0 ? 36 : d.kind === 'PMOS' && d.rotation === 180 ? 18 : 3} textAnchor={['R','C','L'].includes(d.kind) && d.rotation % 180 !== 0 ? 'middle' : 'start'}>{d.values.value || (d.values.w ? `${d.values.w}/${d.values.l}` : d.kind === 'V' || d.kind === 'I' ? `${d.values.wave} ${d.values.dc}` : '')}</text>}</g>)}
      {marquee&&<rect className="sch-marquee" x={Math.min(marquee.a.x,marquee.b.x)} y={Math.min(marquee.a.y,marquee.b.y)} width={Math.abs(marquee.b.x-marquee.a.x)} height={Math.abs(marquee.b.y-marquee.a.y)}/>}
      {rendering.devices.flatMap(d => pins(d).map(p => { const t = { device: d.id, pin: p.pin }, key = pinKey(t), net = compiled.pinNodes[key], pending = startPin && pinKey(startPin) === key; return <g key={key} className={`sch-pin ${pending ? 'pending' : ''}`} data-located={probe===key||undefined} data-probe-side={net&&net===activePair?.positive?'positive':net&&net!=='0'&&net===activePair?.negative?'negative':undefined} data-pin={key} role="button" aria-label={`${d.id} 引脚 ${p.pin.toUpperCase()}`} tabIndex={0} onPointerDown={e => { if(d.kind==='J'&&tool==='select')deviceDown(e,d);else if(tool!=='pan')e.stopPropagation(); }} onClick={e => { e.stopPropagation(); connect(t); }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); connect(t); } }}>{markedPins.has(key)&&<rect className="sch-check-marker" data-check-pin={key} data-check-kind={markedPins.get(key)} x={p.x-8} y={p.y-8} width="16" height="16"/>}<circle className="sch-pin-hit" cx={p.x} cy={p.y} r="10"/><circle className="sch-pin-dot" cx={p.x} cy={p.y} r="3.5"/><text x={p.x + 7} y={p.y - 7}>{d.kind === 'NMOS' || d.kind === 'PMOS' || d.kind === 'S' ? p.pin.toUpperCase() : ''}</text><title>{`${key} · ${net || '?'}${showOp && !stale && result?.operatingPoint[net] !== undefined ? ` · ${result.operatingPoint[net].toPrecision(4)} V` : ''}`}</title></g>; }))}
      {showOp && !stale && rendering.devices.flatMap(d => pins(d).map(p => { const net = compiled.pinNodes[`${d.id}:${p.pin}`]; return result?.operatingPoint[net] === undefined ? null : <text key={`${d.id}:${p.pin}`} className="sch-op-label" x={p.x + 7} y={p.y + 17}>{result.operatingPoint[net].toPrecision(3)} V</text>; }))}
@@ -921,11 +949,11 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
     {frame?.draft.ports.map(port=>{const pos=positions.get(pinKey(port.anchor));return pos&&<g key={port.name} className="wb-edit-port" pointerEvents="none">
      <circle cx={pos.x} cy={pos.y} r="7"/><text x={pos.x+10} y={pos.y+16}>{port.name}</text></g>;})}
     </svg>
-    <SchematicSelectionActions device={selectedDevice?.id} net={!frame?selectedNet:undefined} canProbe={!configurationMismatch&&!stale} canCalculate={!!result&&!configurationMismatch&&!stale} disabledReason={configurationMismatch?'请在仿真设置中为当前电路新建测试，或核对后沿用配置。':stale?'电路已修改，请重新运行仿真。':!result?'请先运行仿真。':undefined} hasOperatingPoint={!!selectedOperatingPoint} onProperties={openSelectionProperties} onOperatingPoint={()=>selectedOperatingPoint&&setMosPath(selectedOperatingPoint.path)} onWave={addSelectedWave} onPositive={selectPositive} onCalculation={calculateSelection}/>
+    <SchematicSelectionActions device={selectedDevice?.id} net={!frame?selectedNet:undefined} canProbe={!configurationMismatch&&!stale} canCalculate={!!result&&!result.noise&&result.analysis.kind!=='op'&&!configurationMismatch&&!stale} disabledReason={configurationMismatch?'请在仿真设置中为当前电路新建测试，或核对后沿用配置。':stale?'电路已修改，请重新运行仿真。':!result||result.noise||result.analysis.kind==='op'?'请先运行 AC、DC 或 TRAN 波形仿真。':undefined} hasOperatingPoint={!!selectedOperatingPoint} onProperties={openSelectionProperties} onOperatingPoint={()=>selectedOperatingPoint&&setMosPath(selectedOperatingPoint.path)} onWave={addSelectedWave} onPositive={selectPositive} onCalculation={calculateSelection}/>
     </div><div className="sch-status" role="status">{previewing?'布线预览 · 虚线为原路径，实线为新路径 · 方块为折点，圆环为端点，双环为分支 · Esc 取消':tool==='differential'?(pendingProbe?'正端 '+pendingProbe+' · 请选择负端，Esc 取消':'差分探针 · 点击正端，再点击负端，可选择引脚、导线或 Label'):tool === 'place' ? `放置 ${placing.preset || deviceNames[placing.kind]}：点击画布；Esc 取消` : startPin ? `起点 ${pinKey(startPin)}：点击空白处定折点，点击引脚/已有线完成；Backspace 退一步，Esc 取消` : tool === 'label' ? '点击引脚或导线放置 Label；同名 Label 电气相连。' : tool === 'probe' ? '点击引脚或导线添加电压输出；P 探针 · F 完整适配 · Esc 退出' : tool === 'wire' ? '点击引脚或已有线开始布线；空白处指定折点，Shift 切换转折方向。'  : '选择 / 拖动 · 滚轮缩放 · F 适配'}<span>{graph.devices.length}/80 器件 · {graph.wires.length} 条连接</span>{activePair&&<span className="sch-pair-legend">＋ {activePair.positive}{activePair.negative!=='0'&&<b>− {activePair.negative}</b>}<button onClick={clearNetHighlight}>清除探针标记</button></span>}{!activePair&&lockedNet && <span className="sch-net-lock">已锁定网络 {lockedNet}<button type="button" onClick={clearNetHighlight}>解除高亮 <kbd>Esc</kbd></button></span>}</div>
    </section>
    <aside id="workbench-properties" className="sch-properties wb-drawer" hidden={!showProperties} tabIndex={-1}><button className="wb-drawer-close wb-mobile-only" onClick={closeDrawer}>关闭属性</button><h2>器件属性</h2>{selectedDevice ? <><strong>{selectedDevice.id} · {selectedDevice.kind === 'X' ? selectedDevice.symbol?.name : deviceNames[selectedDevice.kind]}</strong>{selectedDevice.kind === 'X' && <><p>双击 symbol 进入层次编辑，保存时选择更新范围。</p><button onClick={()=>enterInstance(selectedDevice)}>进入实例编辑</button>{!frame&&<button onClick={() => { setInspectCell(selectedDevice.cell!);setLibraryMode('manage'); }}>查看子电路内部</button>}
-     {selectedDefinition&&cellParameterTargets(selectedDefinition).length>0&&<details className="wb-instance-parameters" key={selectedDevice.id}><summary>实例参数覆盖 · {Object.keys(selectedDevice.instanceValues??{}).length} 项</summary><p>留空使用定义默认值。W、L 用米，R/C/L 分别用 Ω/F/H。</p>{cellParameterTargets(selectedDefinition).map(({key,value})=><label key={key}>{key} <small>默认 {value}</small><input aria-label={selectedDevice.id+' '+key} maxLength={40} placeholder={value} value={selectedDevice.instanceValues?.[key]??''} onChange={e=>changeInstanceValue(key,e.target.value)}/></label>)}</details>}{selectedDefinition&&<InstanceVersion key={selectedDevice.id+selectedDefinition.id} id={selectedDevice.id} definition={selectedDefinition} choices={library.filter(d=>d.id!==selectedDefinition.id)} onReplace={next=>commit(replaceLibraryCell(graph,selectedDevice.id,next,library))}/>}</>}{['NMOS','PMOS'].includes(selectedDevice.kind)&&<><p>W 为单指宽度，nf 为指数量，m 为并联倍数。等效总宽度 W×nf×m：{selectedMosDimensions?formatMosValue(selectedMosDimensions.totalWidth,'m'):'参数待修正'}。LEVEL=1 按 W×nf 生成 SPICE 宽度，M=m。</p><button onClick={()=>openMos(selectedDevice)} hidden={!!frame}>查看 MOS 工作点</button></>}{Object.entries(selectedDevice.values).filter(([k]) => !['low', 'high', 'delay', 'rise', 'fall', 'width', 'period', 'amplitude', 'frequency'].includes(k) || (selectedDevice.values.wave === 'PULSE' ? !['amplitude', 'frequency'].includes(k) : selectedDevice.values.wave === 'SIN' ? ['amplitude', 'frequency'].includes(k) : false)).map(([k, value]) => <label key={k}>{k === 'wave' ? 'TRAN 激励波形' : valueLabels[k]}{k === 'wave' ? <select value={value} onChange={e => changeDevice(k, e.target.value)}>{['DC', 'PULSE', 'SIN'].map(w => <option key={w}>{w}</option>)}</select> : <input aria-label={`${selectedDevice.id} ${k}`} value={value} maxLength={40} onChange={e => changeDevice(k, e.target.value)}/>}</label>)}<p>引脚与网络</p>{localPins(selectedDevice).map(p => <button key={p.pin} className="sch-net-button" onClick={() => { setProbe(`${selectedDevice.id}:${p.pin}`); if (tool === 'wire') connect({ device: selectedDevice.id, pin: p.pin }); }}>{p.pin.toUpperCase()} → {compiled.pinNodes[`${selectedDevice.id}:${p.pin}`] || '?'}</button>)}{['NMOS', 'PMOS'].includes(selectedDevice.kind) && <p>B 为体端。PMOS 通常接最高电位；NMOS 通常接最低电位。请按实际拓扑接线。</p>}</> : selectedLabel ? <><strong>网络 Label</strong><label>名称<input aria-label="选中 Label 名称" value={selectedLabel.name} maxLength={24} onChange={e => commit({ ...graph, labels: (graph.labels || []).map(l => l.id === selectedLabel.id ? { ...l, name: e.target.value } : l) })}/></label><p>连接到 {pinKey(selectedLabel.anchor)}{selectedLabel.wire ? ' 所在导线' : ''}。同名 Label 不区分大小写，在当前电路中互连。拖动文字只调整位置。</p><button onClick={remove}>删除 Label</button></> : selectedWire ? <><strong>导线</strong><p>{pinKey(selectedWire.a)} → {pinKey(selectedWire.b)}</p><button onClick={remove}>删除这条连接</button><button onClick={() => commit({ ...graph, wires: graph.wires.map(w => w.id === selectedWire.id ? { ...w, points: undefined } : w) })}>恢复自动走线</button><p>圆点：拖动折点。方块：平移整段。端点始终绑定器件；路径与电气连接相互独立。</p></> : <p>点击器件编辑参数，点击引脚选择待测节点。数值使用 SI 单位。</p>}
+     {selectedDefinition&&cellParameterTargets(selectedDefinition).length>0&&<details className="wb-instance-parameters" key={selectedDevice.id}><summary>实例参数覆盖 · {Object.keys(selectedDevice.instanceValues??{}).length} 项</summary><p>留空使用定义默认值。W、L 用米，R/C/L 分别用 Ω/F/H。</p>{cellParameterTargets(selectedDefinition).map(({key,value})=><label key={key}>{key} <small>默认 {value}</small><input aria-label={selectedDevice.id+' '+key} maxLength={40} placeholder={value} value={selectedDevice.instanceValues?.[key]??''} onChange={e=>changeInstanceValue(key,e.target.value)}/></label>)}</details>}{selectedDefinition&&<InstanceVersion key={selectedDevice.id+selectedDefinition.id} id={selectedDevice.id} definition={selectedDefinition} choices={library.filter(d=>d.id!==selectedDefinition.id)} onReplace={next=>commit(replaceLibraryCell(graph,selectedDevice.id,next,library))}/>}</>}{['NMOS','PMOS'].includes(selectedDevice.kind)&&<><p>W 为单指宽度，nf 为指数量，m 为并联倍数。等效总宽度 W×nf×m：{selectedMosDimensions?formatMosValue(selectedMosDimensions.totalWidth,'m'):'参数待修正'}。LEVEL=1 按 W×nf 生成 SPICE 宽度，M=m。</p><button onClick={()=>openMos(selectedDevice)} hidden={!!frame}>查看 MOS 工作点</button></>}{Object.entries(selectedDevice.values).filter(([k]) => !['low', 'high', 'delay', 'rise', 'fall', 'width', 'period', 'amplitude', 'frequency'].includes(k) || (selectedDevice.values.wave === 'PULSE' ? !['amplitude', 'frequency'].includes(k) : selectedDevice.values.wave === 'SIN' ? ['amplitude', 'frequency'].includes(k) : false)).map(([k, value]) => <label key={k}>{k === 'wave' ? 'TRAN 激励波形' : valueLabels[k]}{k === 'wave' ? <select value={value} onChange={e => changeDevice(k, e.target.value)}>{['DC', 'PULSE', 'SIN'].map(w => <option key={w}>{w}</option>)}</select> : <input aria-label={`${selectedDevice.id} ${k}`} value={value} maxLength={40} onChange={e => changeDevice(k, e.target.value)}/>}</label>)}<p>引脚与网络</p>{localPins(selectedDevice).map(p => <button key={p.pin} className="sch-net-button" aria-pressed={selectedPin===p.pin} onClick={() => { if (tool === 'select' || tool === 'wire') connect({ device: selectedDevice.id, pin: p.pin }); else setProbe(`${selectedDevice.id}:${p.pin}`); }}>{p.pin.toUpperCase()} → {compiled.pinNodes[`${selectedDevice.id}:${p.pin}`] || '?'}</button>)}{['NMOS', 'PMOS'].includes(selectedDevice.kind) && <p>B 为体端。PMOS 通常接最高电位；NMOS 通常接最低电位。请按实际拓扑接线。</p>}</> : selectedLabel ? <><strong>网络 Label</strong><label>名称<input aria-label="选中 Label 名称" value={selectedLabel.name} maxLength={24} onChange={e => commit({ ...graph, labels: (graph.labels || []).map(l => l.id === selectedLabel.id ? { ...l, name: e.target.value } : l) })}/></label><p>连接到 {pinKey(selectedLabel.anchor)}{selectedLabel.wire ? ' 所在导线' : ''}。同名 Label 不区分大小写，在当前电路中互连。拖动文字只调整位置。</p><button onClick={remove}>删除 Label</button></> : selectedWire ? <><strong>导线</strong><p>{pinKey(selectedWire.a)} → {pinKey(selectedWire.b)}</p><button onClick={remove}>删除这条连接</button><button onClick={() => commit({ ...graph, wires: graph.wires.map(w => w.id === selectedWire.id ? { ...w, points: undefined } : w) })}>恢复自动走线</button><p>圆点：拖动折点。方块：平移整段。端点始终绑定器件；路径与电气连接相互独立。</p></> : <p>点击器件编辑参数，点击引脚选择待测节点。数值使用 SI 单位。</p>}
     {!frame&&<><h2>仿真设置</h2><label>分析类型<select aria-label="分析类型" value={graph.analysis.kind} onChange={e => { const kind = e.target.value as Analysis['kind']; analysis({ kind, ...(kind === 'ac' ? { start: '10', stop: '100meg' } : kind === 'dc' ? { source: graph.devices.find(d => d.kind === 'V' || d.kind === 'I')?.id || '', start: '0', stop: '1.8', step: '10m' } : {}) }); }}>{[['op', 'OP · 直流工作点'], ['dc', 'DC · 电源扫描'], ['ac', 'AC · 小信号频响'], ['tran', 'TRAN · 瞬态']].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
     {graph.analysis.kind === 'dc' && <label>扫描源<select aria-label="扫描源" value={graph.analysis.source} onChange={e => analysis({ source: e.target.value })}>{graph.devices.filter(d => ['V', 'I'].includes(d.kind)).map(d => <option key={d.id}>{d.id}</option>)}</select></label>}
     {(graph.analysis.kind === 'dc' || graph.analysis.kind === 'ac') && <>{(['start', 'stop', graph.analysis.kind === 'dc' ? 'step' : 'points'] as const).map(k => <label key={k}>{k === 'start' ? '起点' : k === 'stop' ? '终点' : k === 'step' ? '扫描步长' : '每十倍频点数'}{graph.analysis.kind === 'ac' && k !== 'points' ? '（Hz）' : ''}<input aria-label={`分析 ${k}`} value={graph.analysis[k]} onChange={e => analysis({ [k]: e.target.value })}/></label>)}</>}

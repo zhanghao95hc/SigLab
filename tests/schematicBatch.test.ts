@@ -4,16 +4,19 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { streamSchematicBatch } from '../server/schematicBatch.ts';
 import { SimulationQueue } from '../server/simulationQueue.ts';
+import { schematicExample } from '../src/schematic.ts';
+import { advancedSchematicExample } from '../src/schematicExamples.ts';
 
 test('one connection streams results out of order with stable indices and per-task errors', async () => {
  const queue = new SimulationQueue(2);
  let release!: () => void;
  const gate = new Promise<void>(resolve=>{release=resolve;});
  const server = createServer((_,response)=>{
-  void streamSchematicBatch([0,1,2],response,queue,async graph=>{
-   if (graph===0) await gate;
-   if (graph===2) throw Error('engine diagnostic');
-   return {graph};
+  const graphs=[0,1,2].map(index=>({...schematicExample('rc'),title:String(index)}));
+  void streamSchematicBatch(graphs,response,queue,async graph=>{
+   if (graph.title==='0') await gate;
+   if (graph.title==='2') throw Error('engine diagnostic');
+   return {graph:Number(graph.title)};
   },error=>({error:(error as Error).message}));
  });
  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -41,5 +44,32 @@ test('one connection streams results out of order with stable indices and per-ta
   release();
   server.closeAllConnections();
   await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
+ }
+});
+
+test('streamed analyses reserve per-circuit memory and reject only the oversized item', async () => {
+ const budget=64*1024*1024;
+ const queue=new SimulationQueue(2,4,{memory:()=>({maximumBytes:budget,availableBytes:budget})});
+ const rc=schematicExample('rc'),array=advancedSchematicExample('sram-array');
+ array.analysis.duration='100u';
+ array.analysis.maxStep='6n';
+ const calls:string[]=[];
+ const server=createServer((_,response)=>{
+  void streamSchematicBatch([array,rc],response,queue,async graph=>{
+   calls.push(graph.title);
+   return graph.title;
+  },error=>({error:(error as Error).message}));
+ });
+ await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+ try {
+  const response=await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+  const rows=(await response.text()).trim().split('\n').map(line=>JSON.parse(line)).sort((a,b)=>a.index-b.index);
+  assert.equal(rows.length,2);
+  assert.match(rows[0].error,/仿真内存/);
+  assert.deepEqual(rows[1],{index:1,result:rc.title});
+  assert.deepEqual(calls,[rc.title]);
+ } finally {
+  server.closeAllConnections();
+  await new Promise<void>(resolve=>server.close(()=>resolve()));
  }
 });

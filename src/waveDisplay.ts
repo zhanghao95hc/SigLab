@@ -14,10 +14,28 @@ export function waveMetadata(points:readonly Point[]):Metadata{
  metadata.set(points,result);return result;
 }
 
-function lowerBound(points:readonly Point[],x:number,direction:1|-1){
+function lowerBound(points:readonly Point[],x:number,direction:1|-1,skipEqual=false){
  let lo=0,hi=points.length;
- while(lo<hi){const mid=Math.floor((lo+hi)/2);if(direction*points[mid].x<direction*x)lo=mid+1;else hi=mid;}
+ while(lo<hi){
+  const mid=Math.floor((lo+hi)/2),value=points[mid].x;
+  if(direction*value<direction*x||(skipEqual&&value===x))lo=mid+1;
+  else hi=mid;
+ }
  return lo;
+}
+
+// The plot interpolates both ends separately. Exclude every sample on either boundary.
+export function waveWindowInterior<T extends Point>(points:readonly T[],start:number,stop:number):T[]{
+ if(!(start<stop)||!points.length)return [];
+ const {direction}=waveMetadata(points);
+ if(!direction){
+  const inner=points.filter(p=>p.x>start&&p.x<stop);
+  return points[0].x>points[points.length-1].x?inner.reverse():inner;
+ }
+ const first=lowerBound(points,direction===1?start:stop,direction,true);
+ const end=lowerBound(points,direction===1?stop:start,direction);
+ const inner=points.slice(first,end);
+ return direction===1?inner:inner.reverse();
 }
 
 export function nearestWavePoint<T extends Point>(points:readonly T[],x:number):T{

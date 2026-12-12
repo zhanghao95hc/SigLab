@@ -32,8 +32,9 @@ function deviceParameters({ kind, values: v, symbol }: Device): string[] {
 
 const terminalName = (t: Terminal) => `${t.device}.${t.pin.toUpperCase()}`;
 
-export function SchematicSelectionInfo({ device, wire, label, pinNodes, namedWire, deviceCount }: {
+export function SchematicSelectionInfo({ device, pin: selectedPin, wire, label, pinNodes, namedWire, deviceCount }: {
   device?: Device;
+  pin?: string;
   wire?: Wire;
   label?: NetLabel;
   pinNodes: Record<string, string>;
@@ -42,7 +43,8 @@ export function SchematicSelectionInfo({ device, wire, label, pinNodes, namedWir
 }) {
   let caption = '选中对象';
   let name = '';
-  let details: string[] = [];
+  const details: string[] = [];
+  let pinDetails = '';
   const anchor = wire?.a ?? label?.anchor;
   if (anchor) {
     const net = pinNodes[pinKey(anchor)];
@@ -58,13 +60,17 @@ export function SchematicSelectionInfo({ device, wire, label, pinNodes, namedWir
     if (deviceCount > 1) details.push(`已选 ${deviceCount} 个器件`);
     details.push(...deviceParameters(device));
     for (const { pin } of localPins(device)) {
-      details.push(`${pin.toUpperCase()} → ${pinNodes[pinKey({ device: device.id, pin })] ?? '待解析'}`);
+      const pinName = device.kind === 'X' ? pin : pin.toUpperCase();
+      const mapping = `${pinName} → ${pinNodes[pinKey({ device: device.id, pin })] ?? '待解析'}`;
+      if (pin === selectedPin) pinDetails = mapping;
+      else details.push(mapping);
     }
   }
   return <div className="sch-selection-info" role="status" aria-label="选中对象信息" aria-atomic="true">
     <span className="sch-selection-kind">{caption}</span>
     {name && <strong>{name}</strong>}
-    <div className="sch-selection-details">
+    <div className="sch-selection-details" key={name + pinDetails}>
+      {pinDetails && <span className="sch-selected-pin">选中引脚 {pinDetails}</span>}
       {name ? details.map((field, i) => <span key={i}>{field}</span>) : '点击导线查看网络名，点击器件查看参数'}
     </div>
   </div>;

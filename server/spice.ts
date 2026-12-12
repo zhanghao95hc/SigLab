@@ -1,4 +1,5 @@
 import { readCourseMos } from './courseMos.ts';
+import { createSpiceProbe } from './spiceProbe.ts';
 import { validateMosNumerics } from '../src/mosNumerics.ts';
 import type { MosNumerics } from '../src/mosNumerics.ts';
 import { execFile } from 'node:child_process';
@@ -27,31 +28,7 @@ export class SpiceSimulationError extends Error {
 function formatLog(stdout: string, stderr: string) {
   return `[stdout]\n${stdout.trimEnd() || '(无输出)'}\n\n[stderr]\n${stderr.trimEnd() || '(无输出)'}`;
 }
-const spiceVersions = new Map<string, string | null>();
-function detectedSpiceVersion(stdout: string, stderr: string): string | null {
-  return (stdout + '\n' + stderr).match(/\bngspice[-\s]+(\d+(?:\.\d+)*(?:[-+][A-Za-z0-9.]+)?)/i)?.[1] ?? null;
-}
-export async function getSpiceVersion(executable: string): Promise<string | null> {
-  if (spiceVersions.has(executable)) return spiceVersions.get(executable)!;
-  try {
-    const { stdout, stderr } = await run(executable, ['--version'], { timeout: 5000, windowsHide: true });
-    const version = detectedSpiceVersion(stdout, stderr);
-    spiceVersions.set(executable, version);
-    return version;
-  } catch { return null; }
-}
-export async function findSpice(): Promise<string | null> {
-  const candidates = [process.env.NGSPICE_PATH, path.join(root, 'tools/ngspice/Spice64/bin/ngspice_con.exe'), 'ngspice'];
-  for (const candidate of candidates) {
-    if (!candidate) continue;
-    try {
-      const { stdout, stderr } = await run(candidate, ['--version'], { timeout: 5000, windowsHide: true });
-      spiceVersions.set(candidate, detectedSpiceVersion(stdout, stderr));
-      return candidate;
-    } catch { /* try next */ }
-  }
-  return null;
-}
+export const { findSpice, getSpiceVersion } = createSpiceProbe(path.join(root, 'tools/ngspice/Spice64/bin/ngspice_con.exe'));
 function parseTable(data: string, minColumns = 3) {
   return data.split(/\r?\n/).map(l => l.trim().split(/\s+/).map(Number)).filter(r => r.length >= minColumns && r.every(Number.isFinite));
 }

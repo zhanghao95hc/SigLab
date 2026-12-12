@@ -24,7 +24,7 @@ import type { WorkbenchRun } from '../src/workbenchExperiment.ts';
 import { measureCalculations } from '../src/batchCalculations.ts';
 import { measureSweepPoint, newSweepReport, validateSweepReports } from '../src/workbenchSweep.ts';
 import type { SweepReport, SweepRow } from '../src/workbenchSweep.ts';
-import { QueueFull, SimulationQueue } from './simulationQueue.ts';
+import { QueueFull, SimulationQueue, type SimulationJob } from './simulationQueue.ts';
 import { validateWorkbenchBatchArchive, maxWorkbenchBatchArchiveBytes } from '../src/workbenchBatchArchive.ts';
 import type { WorkbenchBatchArchive } from '../src/workbenchBatchArchive.ts';
 import { batchArchiveFingerprint, openBatchArchiveDatabase, openValidatedBatchDatabase, validateArchivedRun, validateBatchRecord } from './workbenchBatchArchive.ts';
@@ -74,7 +74,7 @@ function storageLimit(input?:number){
 
 export class WorkbenchBatches {
  private db?:DatabaseSync;
- private readonly active=new Map<string,{stop:boolean}>();
+ private readonly active=new Map<string,AbortController>();
  private readonly filename:string;
  private readonly queue:SimulationQueue;
  private readonly solve:(graph:Schematic,noise?:NoiseConfig)=>Promise<CircuitResult>;
@@ -406,9 +406,9 @@ export class WorkbenchBatches {
  stop(id:string){
   const batch=this.record(id);if(!batch)return null;
   const control=this.active.get(id);
-  if(control&&!control.stop){
+  if(control&&!control.signal.aborted){
    this.store().prepare("UPDATE batches SET state='stopping',revision=revision+1,updated=? WHERE id=?").run(Date.now(),id);
-   control.stop=true;
+   control.abort();
   }
   return this.summary(this.record(id)!);
  }
@@ -484,12 +484,12 @@ export class WorkbenchBatches {
 
  private dispatchPvt(id:string,parallelism:number,{plan,header}:FrozenPvt,items:{row:PvtRow;i:number}[]){
   const sampleCounts=conditionSampleCounts(header);
-  const control={stop:false},drawPlans=new Map<string,{plan:ReturnType<typeof conditionMontePlan>;noise?:NoiseConfig}>();
+  const control=new AbortController(),drawPlans=new Map<string,{plan:ReturnType<typeof conditionMontePlan>;noise?:NoiseConfig}>();
   const physicalBases=new Map<string,ReturnType<typeof pvtJob>>();
   this.active.set(id,control);
   void (async()=>{
    try{
-    await runSimulationBatch(items,parallelism,()=>control.stop,async({row,i})=>{
+    await runSimulationBatch(items,parallelism,()=>control.signal.aborted,async({row,i})=>{
      const bench=plan.benches[row.bench],condition=header.conditions[row.condition];
      const next:PvtRow={condition:row.condition,bench:row.bench,...(row.sample!==undefined&&{sample:row.sample}),state:'running'};
      this.storageTransaction(db=>{
@@ -519,13 +519,14 @@ export class WorkbenchBatches {
        run.draw=pvtDraw(mc,row.sample!);
        job={graph:monteGraph(mc.graph,mc.setup,mc.parameters,run.draw.parameters.map(p=>p.value)),noise:cached.noise};
       }else job=pvtJob(bench,condition);
-      run.result=await this.queuedSolve(job.graph,job.noise);
+      run.result=await this.queuedSolve(job.graph,control.signal,job.noise);
       if(run.provenance)run.result={...run.result,provenance:run.provenance};
       run.state='done';run.at=run.result.at;
       if(bench.calculations?.length)next.calculations=measureCalculations(run.result,bench.calculations);
       try{next.value=pvtMeasure(run.result,bench);if(bench.configured)next.unit=computeOutput(run.result,bench.configured.output).metricUnit;next.state='done';}
       catch(error){next.state='invalid';next.error=textError(error);}
      }catch(error){
+      if(control.signal.aborted&&error===control.signal.reason)return;
       next.state='failed';next.error=textError(error);
       run.error=next.error;run.log=(error as {log?:string}).log??next.error;
       if(job)try{run.netlist=(job.noise?compileNoise(job.graph,job.noise):compileSchematic(job.graph)).netlist;}catch{/* Validation failed before a deck was generated. */}
@@ -539,22 +540,49 @@ export class WorkbenchBatches {
      });
     });
     const summary=this.summary(this.record(id)!);
-    this.finish(id,control.stop?'stopped':summary.unfinished?'interrupted':'complete',null);
+    this.finish(id,control.signal.aborted?'stopped':summary.unfinished?'interrupted':'complete',null);
    }catch(error){this.finish(id,'interrupted',textError(error));}
    finally{this.active.delete(id);}
   })();
  }
 
- private async queuedSolve(graph:Schematic,noise?:NoiseConfig){
+ private async queuedSolve(graph:Schematic,signal:AbortSignal,noise?:NoiseConfig,finishDraw=false){
+  const bytes=estimateSchematicMemory(graph);
   for(;;){
+   // Finish an in-flight Monte Carlo draw only when its next analysis can
+   // start immediately. A stop must never wait for more memory or a slot.
+   const finishNow=finishDraw&&signal.aborted;
+   if(!finishNow)signal.throwIfAborted();
    this.requireStorage();
-   try{const result=await this.queue.submit(()=>this.solve(graph,noise),1,estimateSchematicMemory(graph)).completion;return this.provenance&&!result.provenance?{...result,provenance:this.provenance}:result;}
-   catch(error){if(!(error instanceof QueueFull))throw error;await delay(100);}
+   let job:SimulationJob<CircuitResult>;
+   try{
+    job=this.queue.submit(async()=>{
+     // Cancelling a queued sibling can free a slot before this job's listener runs.
+     if(!finishNow)signal.throwIfAborted();
+     return this.solve(graph,noise);
+    },1,bytes);
+   }catch(error){
+    if(!(error instanceof QueueFull))throw error;
+    signal.throwIfAborted();
+    await delay(100);
+    continue;
+   }
+   // Let ngspice finish a started analysis and persist its actual outcome.
+   const cancelWaiting=()=>this.queue.cancel(job,true);
+   if(signal.aborted)cancelWaiting();
+   else signal.addEventListener('abort',cancelWaiting,{once:true});
+   try{
+    const result=await job.completion;
+    return this.provenance&&!result.provenance?{...result,provenance:this.provenance}:result;
+   }catch(error){
+    if(job.state==='cancelled')signal.throwIfAborted();
+    throw error;
+   }finally{signal.removeEventListener('abort',cancelWaiting);}
   }
  }
 
  private dispatch(batch:Exclude<ManagedBatch,{kind:'pvt'}>,retry:RetryMode|'all',plan:ReturnType<typeof experimentJobs>|ReturnType<typeof createMontePlan>){
-  const {id,parallelism}=batch,control={stop:false};
+  const {id,parallelism}=batch,control=new AbortController();
   this.active.set(id,control);
   const selected=(item:Item)=>retry==='all'||(retry==='failed'?item.state==='failed':!finalStates.includes(item.state));
   const items=batch.kind==='sweep'?batch.report.rows:batch.report.samples;
@@ -564,18 +592,19 @@ export class WorkbenchBatches {
   };
   void (async()=>{
    try{
-    await runSimulationBatch(items.map((item,position)=>({item,position})).filter(({item})=>selected(item)),parallelism,()=>control.stop,async ({item,position})=>{
+    await runSimulationBatch(items.map((item,position)=>({item,position})).filter(({item})=>selected(item)),parallelism,()=>control.signal.aborted,async ({item,position})=>{
      if('jobId' in item){
       if(!('jobs' in plan))throw Error('扫描计划与任务不匹配');
       const job=plan.jobs[position],base={id:crypto.randomUUID(),label:job.label,point:job.point};
       this.saveItem(id,position,{...item,state:'running',runId:undefined,error:undefined});
       let run:WorkbenchRun, row:SweepRow;
       try{
-       const result=await this.queuedSolve(job.graph);
+       const result=await this.queuedSolve(job.graph,control.signal);
        const calculations=measureCalculations(result,batch.report.setup.calculations);
        row={...item,...(calculations.length>0&&{calculations}),state:'done',metrics:measureSweepPoint(result,batch.report.setup.outputs),runId:base.id,error:undefined};
        run={...base,state:'done',at:result.at,result};
       }catch(error){
+       if(control.signal.aborted&&error===control.signal.reason)return;
        const message=textError(error).slice(0,2000);
        row={...item,state:'failed',metrics:[],runId:base.id,error:message};
        run={...base,state:'failed',at:now(),error:message,log:(error as {log?:string})?.log??message};
@@ -584,13 +613,20 @@ export class WorkbenchBatches {
      }else{
       if('jobs' in plan)throw Error('蒙特卡洛计划与任务不匹配');
       logBudget+=item.jobs.filter(job=>job.state==='failed').reduce((sum,job)=>sum+(job.log?.length??0),0);
-      const sample=await solveMonteSample(plan,item,{provenance:this.provenance,solve:graph=>this.queuedSolve(graph),keepLog,onProgress:(progress,run)=>this.saveMeasuredItem(id,position,progress,run,!!run?.result&&!!plan.setup.calculations?.some(d=>d.analysis===run.result!.analysis.kind))});
+      let drawStarted=false;
+      const sample=await solveMonteSample(plan,item,{
+       signal:control.signal,provenance:this.provenance,solve:graph=>this.queuedSolve(graph,control.signal,undefined,drawStarted),keepLog,
+       onProgress:(progress,run)=>{
+        if(run)drawStarted=true;
+        return this.saveMeasuredItem(id,position,progress,run,!!run?.result&&!!plan.setup.calculations?.some(d=>d.analysis===run.result!.analysis.kind));
+       },
+      });
       this.saveItem(id,position,sample);
      }
     });
     const summary=this.summary(this.record(id)!);
     const partial=batch.state==='stopped'?'stopped':'interrupted';
-    this.finish(id,control.stop?'stopped':summary.unfinished?partial:'complete',null);
+    this.finish(id,control.signal.aborted?'stopped':summary.unfinished?partial:'complete',null);
    }catch(error){
     try{this.finish(id,'interrupted',textError(error).slice(0,2000));}
     catch(failure){console.error('Workbench batch checkpoint failure',failure);}

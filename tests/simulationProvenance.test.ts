@@ -6,7 +6,8 @@ import type { CircuitResult } from '../src/schematic.ts';
 import { validateCircuitResult, validateWorkbenchHistory } from '../src/workbenchHistoryModel.ts';
 import { validateArchive } from '../src/resultArchive.ts';
 import { defaultExperiment, experimentJobs } from '../src/workbenchExperiment.ts';
-import { newSweepReport, validateSweepReports } from '../src/workbenchSweep.ts';
+import { measureSweepPoint, newSweepReport, validateSweepReports } from '../src/workbenchSweep.ts';
+import { computeOutput, defaultOutput } from '../src/workbenchWaveforms.ts';
 import { createMontePlan, newMonteReport, validateMonteReport } from '../src/monteCarlo.ts';
 import { runMonteBatch } from '../src/monteCarloRunner.ts';
 
@@ -59,6 +60,33 @@ test('version records survive circuit, run and course archive validation without
  assert.deepEqual(validateArchive([entry])[0].provenance, provenance);
  assert.throws(() => validateCircuitResult({ ...original, provenance: { ...provenance, solver: { name: 'ngspice' } } }));
  assert.throws(() => validateSimulationProvenance({ ...provenance, measurementVersion: '' }));
+});
+
+test('replaying saved specifications retains the original settling protocol and blocks mixed-version retries', () => {
+ const legacy={...provenance,measurementVersion:'signal-lab-measurements-v1'};
+ assert.equal(provenance.measurementVersion,'signal-lab-measurements-v2');
+ assert.equal(compatibleSimulationProvenance(legacy,provenance),false);
+ const data=result(),setup=defaultExperiment(data.snapshot);
+ data.rows.splice(1,0,[.90,...data.nodes.map(()=>.96)]);
+ data.originalPoints=data.rows.length;
+ const spec={...defaultOutput(data.nodes[0]),measure:'settling' as const,upper:'.96'};
+ setup.outputs=[spec];
+ const run={id:'tran',state:'done',at:data.at,label:'TRAN',point:'nominal',setup};
+ for(const record of [
+  {...run,result:{...data,provenance:legacy}},
+  {...run,provenance:legacy,result:{...data,provenance:undefined}},
+ ]){
+  const [saved]=validateWorkbenchHistory({version:1,runs:[record],activeId:run.id,referenceId:null}).runs;
+  const [metric]=measureSweepPoint(saved.result!,saved.setup!.outputs);
+  assert.equal(metric.status,'unavailable');
+  assert.match(metric.message,/v1/);
+  assert.equal(computeOutput(saved.result!,spec).value,null);
+ }
+ const [current]=measureSweepPoint(data,[spec]);
+ assert.equal(current.status,'pass');
+ assert.ok(Math.abs(current.value!-.95)<1e-12);
+ const future={...data,provenance:{...provenance,measurementVersion:'unknown'}};
+ assert.equal(computeOutput(future,spec).status,'unavailable');
 });
 
 test('sweep and Monte Carlo reports retain solver version and protocol records through restore', () => {

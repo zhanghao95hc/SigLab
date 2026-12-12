@@ -3,7 +3,22 @@ import assert from 'node:assert/strict';
 import { SimulationQueue,QueueResourceLimit } from '../server/simulationQueue.ts';
 import { estimateSchematicMemory } from '../server/simulationResources.ts';
 import { schematicExample } from '../src/schematic.ts';
-import { displayWavePoints,nearestWavePoint,waveMetadata } from '../src/waveDisplay.ts';
+import { displayWavePoints,nearestWavePoint,waveMetadata,waveWindowInterior } from '../src/waveDisplay.ts';
+
+test('visible samples exclude duplicate boundaries and preserve gaps and extrema in both directions',()=>{
+ for(const xs of [[],[2],[1,1,1],[0,1,1,2,2,3,4,4,5],[0,4,2,3,1,5]]){
+  const vector=xs.map((x,i)=>({x,y:i===3?null:i===4?1e6:i}));
+  for(const points of [vector,[...vector].reverse()]){
+   const original=structuredClone(points);
+   for(const [start,stop] of [[1,4],[0.1,4.5],[2,2],[-1,9],[10,12],[-2,-1]]){
+    const expected=points.filter(p=>p.x>start&&p.x<stop);
+    if(points.length&&points[0].x>points.at(-1)!.x)expected.reverse();
+    assert.deepEqual(waveWindowInterior(points,start,stop),expected);
+   }
+   assert.deepEqual(points,original);
+  }
+ }
+});
 import { putSimulationArchive,readResultArchive,replaceResultArchive,setSimulationArchivePinned,validateArchive } from '../src/resultArchive.ts';
 
 test('weighted queue waits for memory without changing FIFO or the configured parallel ceiling',async()=>{

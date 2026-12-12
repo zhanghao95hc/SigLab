@@ -38,6 +38,7 @@ npm run dev
 | 对比全差分运放的增益、CMRR、PSRR、失调和噪声 | [全差分性能测试](docs/fully-differential-performance.md) |
 | 在多个 PVT 条件下筛选失配样本、回看最差点并追加样本 | 工作台 → 仿真设置 → PVT 条件矩阵。[蒙特卡洛基础](docs/monte-carlo.md) |
 | 检查源码与构建 | `npm test` 运行单元测试，`npm run test:spice` 运行需要 ngspice 的集成测试 |
+| 复查工作台优化 | [优化方案与验收记录](docs/optimization-plan.md) 包含兼容性说明。用 `npm run benchmark:waveforms` 比较查值和区间提取，用 `npm run test:schematic-api` 检查真实仿真接口 |
 
 源码仓库包含课程、求解服务、测试和桌面打包脚本。Windows 和 macOS 构建产物位于本机 `release/`，构建步骤见下文。课程笔记和波形历史保存在浏览器中，后台批次默认保存在 `.runtime/`。实验采用教学器件模型，工艺相关指标应结合目标 PDK 重新验证。
 
@@ -301,6 +302,8 @@ npm.cmd run test:results-batches-ui
 ```
 
 各个 npm UI 测试入口也使用同一隔离运行器，例如 `npm.cmd run test:monte-ui` 会自动启动仅供该套测试使用的本地服务。如需测试已运行的同构建服务，可显式传入地址，例如 `npm.cmd run test:monte-ui -- http://127.0.0.1:5270`。
+
+`test:ui:all` 同时包含原理图 API 的真实仿真检查。集成测试 `npm.cmd run test:spice` 同时最多运行四个测试文件，各文件中的批次仍使用自身的队列配置。这样可减少多核机器上测试进程同时启动多个 ngspice 实例造成的资源争用。
 
 默认使用随 Playwright 安装的 Chromium。Windows 上也可设置 `$env:SIGNAL_LAB_UI_BROWSER = 'msedge'` 使用已安装的 Edge。只运行一套时可用 `npm.cmd run test:ui:all -- --suite=monte`，多个套件用逗号分隔。统一运行器为每套场景创建独立端口和临时仿真数据目录，报告、日志和截图保存在 `.runtime/ui-check-*/`。CI 配置位于 [验证流程](.github/workflows/verify.yml)，覆盖 Windows 和 Linux。
 

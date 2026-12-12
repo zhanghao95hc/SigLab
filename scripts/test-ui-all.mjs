@@ -6,6 +6,7 @@ import { projectRoot, verifyBuildManifest } from './build-manifest.mjs';
 import { playwrightCliPath } from './ui-test-runtime.mjs';
 
 const suites = {
+ 'schematic-api':'test-schematic-api.mjs',
  course:'test-ui.mjs', schematic:'test-schematic-ui.mjs', workbench:'test-workbench-environment-ui.mjs',
  editing:'test-workbench-editing-ui.mjs', 'course-mos':'test-course-mos-ui.mjs', monte:'test-monte-carlo-ui.mjs', performance:'test-performance-noise-ui.mjs',
 };

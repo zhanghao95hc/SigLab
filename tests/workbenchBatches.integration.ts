@@ -22,6 +22,92 @@ async function settled(api:WorkbenchBatches,id:string){
  throw Error('batch did not settle');
 }
 
+test('stopping a memory-blocked sweep clears queued and capacity-blocked jobs and permits archive recovery',async()=>{
+ const maximumBytes=64*1024*1024;
+ let availableBytes=0,calls=0;
+ const queue=new SimulationQueue(1,1,{memory:()=>({maximumBytes,availableBytes})});
+ const solve=async(graph:ReturnType<typeof schematicExample>)=>{calls++;return simulateSchematic(graph);};
+ const source=new WorkbenchBatches(':memory:',queue,solve);
+ const restored=new WorkbenchBatches(':memory:',queue,solve);
+ const graph=schematicExample('rc'),setup=defaultExperiment(graph);
+ setup.sweep={...setup.sweep,enabled:true,values:'-40,27,85'};
+ const id=crypto.randomUUID();
+ try{
+  source.start({id,kind:'sweep',graph,setup,parallelism:2});
+  assert.equal(queue.summary().waiting,1);
+  assert.equal(queue.summary().running,0);
+  source.stop(id);
+  const stopped=await settled(source,id);
+  assert.equal(stopped.state,'stopped');
+  assert.equal(stopped.unfinished,3);
+  assert.equal(stopped.failed,0);
+  assert.equal(stopped.runIds.length,0);
+  assert.equal(queue.summary().waiting,0);
+  assert.equal(calls,0);
+  restored.importArchive(source.exportArchive());
+  assert.deepEqual(restored.get(id),stopped);
+  availableBytes=maximumBytes;
+  restored.retry(id,'unfinished',1);
+  const done=await settled(restored,id);
+  assert.equal(done.state,'complete');
+  assert.equal(done.failed,0);
+  assert.equal(calls,3);
+ }finally{
+  availableBytes=maximumBytes;
+  source.close();
+  restored.close();
+ }
+});
+
+for(const constrained of [false,true])test('stopped Monte Carlo resumes the same draws after '+(constrained?'retaining only OP under memory pressure':'finishing the active draw'),async()=>{
+ let availableBytes=512*1024**2;
+ const queue=new SimulationQueue(1,16,{memory:()=>({maximumBytes:512*1024**2,availableBytes})});
+ let release!:()=>void,entered!:()=>void;
+ const gate=new Promise<void>(r=>release=r),started=new Promise<void>(r=>entered=r);
+ const calls:string[]=[];
+ const api=new WorkbenchBatches(':memory:',queue,async graph=>{
+  calls.push(graph.analysis.kind);
+  entered();
+  await gate;
+  return simulateSchematic(graph);
+ });
+ const graph=schematicExample('rc'),setup=defaultExperiment(graph),id=crypto.randomUUID();
+ setup.version=2;
+ setup.variables=[{name:'Rload',value:'10k',targets:['R1.value']}];
+ setup.outputs=[defaultOutput('n2')];
+ setup.analyses.find(a=>a.analysis.kind==='op')!.enabled=true;
+ setup.monteCarlo={version:1,enabled:true,count:2,seed:3777,rules:[{id:'r',target:'Rload',parameter:'variable',distribution:'normal',scope:'shared',spread:'5'}],
+  assignments:[{outputId:'probe',analysis:'tran'}]};
+ try{
+  api.start({id,kind:'monte',graph,setup,parallelism:2});
+  await started;
+  assert.equal(queue.summary().waiting,1);
+  if(constrained)availableBytes=0;
+  api.stop(id);
+  release();
+  const stopped=await settled(api,id);
+  if(stopped.kind!=='monte')throw Error('expected Monte Carlo');
+  assert.equal(stopped.state,'stopped');
+  assert.deepEqual(calls,constrained?['op']:['op','tran']);
+  assert.equal(queue.summary().waiting,0);
+  assert.equal(stopped.unfinished,constrained?2:1);
+  assert.equal(stopped.failed,0);
+  assert.equal(stopped.report.samples[1].jobs.length,0);
+  const op=stopped.report.samples[0].jobs[0];
+  assert.equal(op.state,'done');
+  assert.doesNotThrow(()=>api.validateArchive(api.exportArchive()));
+  availableBytes=512*1024**2;
+  api.retry(id,'unfinished',1);
+  const done=await settled(api,id);
+  if(done.kind!=='monte')throw Error('expected Monte Carlo');
+  assert.equal(done.state,'complete');
+  assert.equal(done.failed,0);
+  assert.deepEqual(calls,['op','tran','op','tran']);
+  assert.deepEqual(done.report.samples[0].jobs[0],op);
+  assert.deepEqual(done.report.samples.map(s=>s.values),stopped.report.samples.map(s=>s.values));
+ }finally{release();api.close();}
+});
+
 test('server sweep checkpoints across reopening and retries failed and unfinished rows separately',async()=>{
  const dir=await mkdtemp(path.join(tmpdir(),'signal-lab-sweep-db-')),file=path.join(dir,'batches.sqlite');
  const queue=new SimulationQueue(2),calls:number[]=[];

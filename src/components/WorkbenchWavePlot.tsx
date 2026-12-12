@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { formatMosValue as fmt } from '../schematicMos';
 import { sampleAt, type ComputedOutput, type WavePoint } from '../workbenchWaveforms';
 import type { ResolvedTimingWindow } from '../workbenchTiming';
-import { displayWavePoints } from '../waveDisplay';
+import { displayWavePoints, waveWindowInterior } from '../waveDisplay';
 import { observeElementWidth } from '../observeElementWidth';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 export type Trace={id:string;label:string;color:string;points:WavePoint[];dashed?:boolean;dash?:string};
@@ -20,13 +20,13 @@ export function WavePlot({traces,unit,domain,log,cursors,onCursor,active,title,f
  function moveGesture(event:ReactPointerEvent<SVGSVGElement>){const drag=gesture.current;if(!drag)return;const end=fraction(event.clientX);drag.end=end;if(drag.kind==='zoom')setBand([drag.start,end]);else{const shift=(drag.start-end)*(drag.hi-drag.lo),iv=(v:number)=>log?10**v:v;onRange?.(iv(drag.lo+shift),iv(drag.hi+shift));}}
  function finishGesture(event:ReactPointerEvent<SVGSVGElement>){const drag=gesture.current;if(!drag)return;gesture.current=null;setBand(null);if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);if(drag.kind==='zoom'&&Math.abs(drag.end-drag.start)>.006){const iv=(v:number)=>log?10**v:v;onRange?.(iv(drag.lo+Math.min(drag.start,drag.end)*(drag.hi-drag.lo)),iv(drag.lo+Math.max(drag.start,drag.end)*(drag.hi-drag.lo)));}}
  const transform=(x:number)=>log?Math.log10(x):x,lo=transform(domain[0]),hi=transform(domain[1]);
+ const [start,stop]=domain;
  const visible=useMemo(()=>traces.map(trace=>{
-  const inner=trace.points.filter(p=>p.x>domain[0]&&p.x<domain[1]);
-  const boundaries=domain.map(x=>({x,y:sampleAt(trace.points,x,log)}));
-  const descending=trace.points[0]?.x>trace.points.at(-1)!.x;
-  const points=[boundaries[0],...(descending?inner.reverse():inner),boundaries[1]];
+  const points=waveWindowInterior(trace.points,start,stop);
+  points.unshift({x:start,y:sampleAt(trace.points,start,log)});
+  points.push({x:stop,y:sampleAt(trace.points,stop,log)});
   return {...trace,points};
- }),[traces,domain,log]);
+ }),[traces,start,stop,log]);
  const bounds=useMemo(()=>{
   const selected=visible.filter(trace=>(trace.id===focus||trace.id.endsWith('-'+focus))&&trace.points.some(p=>p.y!==null));
   let ymin=Infinity,ymax=-Infinity;
@@ -37,7 +37,18 @@ export function WavePlot({traces,unit,domain,log,cursors,onCursor,active,title,f
  },[visible,focus]);
  const {valid,ymin,ymax}=bounds;
  const xx=(x:number)=>l+(transform(x)-lo)/(hi-lo)*(w-l-r),yy=(y:number)=>h-b-(y-ymin)/(ymax-ymin)*(h-t-b);
- const paths=useMemo(()=>valid?visible.map(v=>({...v,points:displayWavePoints(v.points)})):[],[visible,valid]);
+ // Cursor positions and selection overlays do not affect the SVG path geometry.
+ const paths=useMemo(()=>valid?visible.map(trace=>{
+  const points=displayWavePoints(trace.points);
+  let move=true;
+  const d=points.map(p=>{
+   if(p.y===null){move=true;return '';}
+   const part=`${move?'M':'L'}${xx(p.x).toFixed(2)},${yy(p.y).toFixed(2)}`;
+   move=false;
+   return part;
+  }).join(' ');
+  return {...trace,points,d};
+ }):[],[visible,valid,w,lo,hi,log,ymin,ymax]);
  const inverse=(v:number)=>log?10**(lo+v*(hi-lo)):lo+v*(hi-lo);
  const titleId=useId();
  const window=annotation?.window??measurement?.window;
@@ -54,7 +65,10 @@ export function WavePlot({traces,unit,domain,log,cursors,onCursor,active,title,f
    {[...new Set([window.start,window.stop])].filter(x=>x>=domain[0]&&x<=domain[1]).map(x=><line key={x} x1={xx(x)} x2={xx(x)} y1={t} y2={h-b}/>)}
    {[...new Set([window.edge,window.endEdge])].filter((x):x is number=>x!==undefined&&x>=domain[0]&&x<=domain[1]&&x!==window.start&&x!==window.stop).map(x=><line key={x} className="wb-window-trigger" x1={xx(x)} x2={xx(x)} y1={t} y2={h-b}/>)}
   </g>}
-  <g clipPath={`url(#${titleId})`}>{paths.map(trace=>{let move=true;const d=trace.points.map(p=>{if(p.y===null){move=true;return '';}const part=`${move?'M':'L'}${xx(p.x).toFixed(2)},${yy(p.y).toFixed(2)}`;move=false;return part;}).join(' ');return <g key={trace.id}><path data-wave-trace={trace.id} d={d} fill="none" stroke={trace.color} strokeWidth={trace.dashed?1.6:2.1} strokeDasharray={trace.dash||(trace.dashed?'6 5':undefined)} vectorEffect="non-scaling-stroke" opacity={focus&&!(trace.id===focus||trace.id.endsWith('-'+focus))?.2:trace.dashed?.65:1}/>{onPick&&!trace.dashed&&<path d={d} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" cursor="crosshair" data-pick-trace={trace.id} onClick={e=>{e.stopPropagation();onPick(trace.id);}}/>}</g>;})}</g>
+  <g clipPath={`url(#${titleId})`}>{paths.map(trace=><g key={trace.id}>
+   <path data-wave-trace={trace.id} d={trace.d} fill="none" stroke={trace.color} strokeWidth={trace.dashed?1.6:2.1} strokeDasharray={trace.dash||(trace.dashed?'6 5':undefined)} vectorEffect="non-scaling-stroke" opacity={focus&&!(trace.id===focus||trace.id.endsWith('-'+focus))?.2:trace.dashed?.65:1}/>
+   {onPick&&!trace.dashed&&<path d={trace.d} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" cursor="crosshair" data-pick-trace={trace.id} onClick={e=>{e.stopPropagation();onPick(trace.id);}}/>}
+  </g>)}</g>
   <g clipPath={`url(#${titleId})`}>{paths.filter(trace=>trace.points.length<=10).map(trace=><g key={trace.id} fill={trace.color}>{trace.points.filter(p=>p.y!==null).map((p,i)=><circle key={i} cx={xx(p.x)} cy={yy(p.y!)} r="3"/>)}</g>)}</g>
   {window&&endSample!==null&&window.stop>=domain[0]&&window.stop<=domain[1]&&endSample>=ymin&&endSample<=ymax&&<circle className="wb-window-end-sample" cx={xx(window.stop)} cy={yy(endSample)} r="4"><title>窗口终点 · {fmt(window.stop,'s',6)} · {fmt(endSample,unit)}</title></circle>}
   {marker!==undefined&&markerY!==null&&marker>=domain[0]&&marker<=domain[1]&&<circle data-calc-marker={marker} className="wb-window-end-sample" cx={xx(marker)} cy={yy(markerY)} r="5"><title>{fmt(marker,axisUnit,6)} · {fmt(markerY,unit,6)}</title></circle>}

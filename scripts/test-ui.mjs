@@ -53,6 +53,54 @@ try{
  await step('15 chapters on mobile / no page overflow / reading layout',`
  await page.setViewportSize({width:390,height:844});const ids=['intro','device','mos','bias','folded','opamp','noise','sampling','comparator','dac','sar','architectures','delta','sram','digital'];const heights={};for(const id of ids){await go(id,'principles','figures');await page.locator('.principle-guide').waitFor();check(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Mobile principles overflow '+id);heights[id]=await page.evaluate(()=>document.documentElement.scrollHeight);await go(id,'lab','core');await page.locator('[data-main-observation]').waitFor();check(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Mobile lab overflow '+id);}
  await go('opamp','principles','figures');await page.locator('.principle-guide').waitFor();await page.getByRole('group',{name:'读图区域'}).getByRole('button',{name:'关键波形',exact:true}).click();await page.locator('.guide-key-waveform').scrollIntoViewIfNeeded();await page.screenshot({path:artifacts+'/principles-mobile.png'});await page.getByRole('button',{name:'打开课程导航',exact:true}).click();await page.keyboard.press('Escape');check(await page.getByRole('button',{name:'打开课程导航',exact:true}).getAttribute('aria-expanded')==='false','Mobile navigation did not close');return{chapters:15,viewport:'390x844',principleHeights:heights};`);
+ await step('Course storage isolation, migration and quota warning',`
+ await page.setViewportSize({width:1440,height:900});
+ await go('intro','principles','concepts');
+ await page.evaluate(()=>{
+  localStorage.setItem('signal-lab:answers','{"intro":1,"opamp":1}');
+  localStorage.setItem('signal-lab:completed','["intro","opamp"]');
+  localStorage.setItem('signal-lab:opamp-model-version','1');
+  localStorage.setItem('signal-lab:records','[corrupt');
+  localStorage.removeItem('signal-lab:notes');
+ });
+ await page.reload();
+ await page.locator('.lesson-primer').waitFor();
+ await page.waitForFunction(()=>localStorage.getItem('signal-lab:opamp-model-version')==='2');
+ check(await page.evaluate(()=>localStorage.getItem('signal-lab:completed')==='["intro"]'&&localStorage.getItem('signal-lab:answers')==='{"intro":1}'),'legacy progress migration failed');
+ check(await page.evaluate(()=>localStorage.getItem('signal-lab:records')==='[corrupt'),'invalid storage overwritten on mount');
+ const openNotes=async p=>{await p.getByRole('button',{name:'我的笔记'}).click();await p.locator('#notebook').waitFor();};
+ await openNotes(page);
+ const other=await page.context().newPage();
+ let saved;
+ try{
+  await page.evaluate(()=>localStorage.removeItem('signal-lab:records'));
+  await other.goto(origin+'/#intro');
+  await openNotes(other);
+  await other.getByRole('button',{name:'保存当前实验',exact:true}).click();
+  await other.waitForFunction(()=>JSON.parse(localStorage.getItem('signal-lab:records')||'[]').length===1);
+  saved=await other.evaluate(()=>localStorage.getItem('signal-lab:records'));
+ }finally{await other.close();}
+ await page.evaluate(()=>{
+  const original=Storage.prototype.setItem;
+  window.writes=[];
+  Storage.prototype.setItem=function(k,v){if(this===localStorage)window.writes.push(k);return original.call(this,k,v);};
+ });
+ await page.locator('#notebook').pressSequentially('abcdefg',{delay:25});
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('signal-lab:notes')||'{}').intro==='abcdefg');
+ const writes=await page.evaluate(()=>window.writes);
+ check(writes.length===7&&writes.every(k=>k==='signal-lab:notes'),'unexpected writes '+writes);
+ check(await page.evaluate(()=>localStorage.getItem('signal-lab:records'))===saved,'stale tab overwrote a newer experiment');
+ await page.reload();await openNotes(page);
+ check(await page.locator('#notebook').inputValue()==='abcdefg','notes lost on reload');
+ await page.evaluate(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){
+  if(k==='signal-lab:notes')throw new DOMException('quota','QuotaExceededError');
+  return original.call(this,k,v);
+ };});
+ await page.locator('#notebook').fill('unsaved');
+ await page.keyboard.press('Escape');
+ await page.getByText(/浏览器存储不可用/).waitFor({timeout:4000});
+ check(await page.evaluate(()=>JSON.parse(localStorage.getItem('signal-lab:notes')).intro)==='abcdefg','quota error lost last saved state');
+ return {writes:writes.length,twoTabs:true,migration:true,quotaWarning:true};`);
  const backup=readProjectBackup(path.join(artifacts,'project-backup.json'));if(!backup.results?.length)throw Error('Project backup has no actual SPICE runs');report.backup={settings:Object.keys(backup.settings).length,rawRuns:backup.results.length};
  console.log('UI PASS '+report.steps.length+' scenarios; artifacts '+artifacts);fs.writeFileSync(path.join(artifacts,'ui-results.json'),JSON.stringify(report,null,2));
 }catch(e){try{await command(['run-code',`async(page)=>{await page.screenshot({path:${JSON.stringify(artifacts.replaceAll('\\','/')+'/failure.png')}});return{url:page.url()};}`]);}catch{}console.error(e);process.exitCode=1;}

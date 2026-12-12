@@ -168,6 +168,7 @@
  min-width:0; max-height:100%; overflow:auto; line-height:20px;
 }
 .sch-selection-details span {overflow-wrap:anywhere}
+.sch-selection-details .sch-selected-pin {color:#ffd282;font-weight:600}
 @media(max-width:700px){
  .sch-selection-info {height:61px;flex-wrap:wrap;align-content:center;gap:2px 8px;padding:3px 8px}
  .sch-selection-details {flex-basis:100%;max-height:36px;line-height:17px}

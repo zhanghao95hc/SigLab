@@ -9,6 +9,7 @@ import { runSimulationBatch } from './simulationBatch.ts';
 
 export async function solveMonteSample(plan:MontePlan,prior:MonteSample,options:{
  solve:(graph:Schematic)=>Promise<CircuitResult>;
+ signal?:AbortSignal;
  keepLog:(raw:string)=>string;
  provenance?:SimulationProvenance;
  onProgress?:(sample:MonteSample,run?:WorkbenchRun)=>void|Promise<void>;
@@ -43,6 +44,7 @@ export async function solveMonteSample(plan:MontePlan,prior:MonteSample,options:
    sample.jobs.push({analysis:analysis.kind,state:'done',log,truncated:log.length<result.log.length,runId:base.id});
    run={...base,...(result.provenance?{provenance:result.provenance}:{}),at:result.at,state:'done',result};
   }catch(e){
+   if(options.signal?.aborted&&e===options.signal.reason)return {...sample,state:'stopped'};
    const error=String(e instanceof Error?e.message:e).slice(0,512),raw=String((e as {log?:string})?.log||error),log=options.keepLog(raw);
    sample.jobs.push({analysis:analysis.kind,state:'failed',error,log,truncated:log.length<raw.length,runId:base.id});
    const provenance=(e as {provenance?:unknown})?.provenance;

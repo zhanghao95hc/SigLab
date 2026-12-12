@@ -11,10 +11,10 @@ import { sramChallenge } from '../sram';
 import { digitalChallenge } from '../digital';
 import { sameParams } from '../explorations';
 import { lessonIntroductions } from '../lessonIntroductions';
-import { deepLessons } from '../deepContent';
 import { RetainedDetails } from './RetainedDetails';
 const Formula = lazy(() => import('./Formula'));
 const DeepDerivation = lazy(() => import('./DeepDerivation').then(m => ({ default: m.DeepDerivation })));
+const SelfTest = lazy(() => import('./DeepDerivation').then(m => ({ default: m.SelfTest })));
 const FoldedPerformanceGuide=lazy(()=>import('./FoldedPerformanceGuide'));
 const AdcArchitectureGuide = lazy(() => import('./AdcArchitectureGuide'));
 const SramVariationGuide = lazy(() => import('./SramVariationGuide'));
@@ -39,8 +39,7 @@ export function Theory({ lesson, page, params, onExperiment }: { lesson: LessonI
     {page==='atlas'&&<Suspense fallback={<p>正在加载 ADC 架构图谱…</p>}><AdcArchitectureGuide/></Suspense>}
     {page==='variation-guide'&&<Suspense fallback={<p>正在加载 SRAM 变异原理…</p>}><SramVariationGuide/></Suspense>}
     {page==='derivation'&&<Suspense fallback={<p>正在加载分步推导…</p>}><DeepDerivation lesson={lesson}/></Suspense>}
-    {page==='self-test'&&<><p>先口述原因，再展开参考解释。</p>{deepLessons[lesson].questions.map(([q,a])=><details className="deep-question" key={q}><summary>{q}</summary><p>{a}</p></details>)}
-      <p className="notice">试着按「参数变化 → 方程变化 → 指标收益 → 设计代价」解释一次扫描，再到设计挑战保存记录。</p></>}
+    {page==='self-test'&&<Suspense fallback={<p>正在加载自测题…</p>}><SelfTest lesson={lesson}/></Suspense>}
   </article>;
 }
 export function References({ lesson }: { lesson: LessonId }) {
