@@ -1,32 +1,34 @@
 /* Shared workstation palette. Chart legends and SVG traces use these same tokens. */
 :root {
   color-scheme: dark;
-  --workbench: #10171d;
-  --surface: #172129;
-  --surface-raised: #1b2932;
-  --canvas: #111c24;
-  --canvas-grid: #29414b70;
-  --text: #dae5eb;
-  --muted: #9aaeb9;
-  --accent: #65d7d0;
-  --accent-ink: #092326;
-  --accent-soft: #17383e;
-  --orange: #f2b568;
-  --line: #33454f;
-  --line-soft: #273943;
-  --soft: #121e26;
-  --wire: #c8e0e4;
-  --success: #8addb6;
-  --danger: #ff9590;
-  --danger-bg: #352327;
-  --shadow: #00000055;
-  --backdrop: #030a10bc;
+  --workbench: #0c1120;
+  --surface: #151d30;
+  --surface-raised: #1c2740;
+  --canvas: #0e172a;
+  --canvas-grid: #738cc61a;
+  --text: #edf1ff;
+  --muted: #aab7d2;
+  --brand: #b5a2ff;
+  --brand-soft: #29274f;
+  --accent: #64ead4;
+  --accent-ink: #052827;
+  --accent-soft: #15353c;
+  --orange: #ffbf87;
+  --line: #35425d;
+  --line-soft: #28334e;
+  --soft: #11192c;
+  --wire: #d4def4;
+  --success: #74e6b1;
+  --danger: #ff9b9c;
+  --danger-bg: #392339;
+  --shadow: #02051469;
+  --backdrop: #030716c9;
   --trace-primary: var(--accent);
   --trace-secondary: var(--orange);
-  --trace-reference: #a5b6c0;
-  --trace-blue: #83b9ff;
-  --trace-violet: #b8a4ee;
-  --radius: 3px;
+  --trace-reference: #a7b6cf;
+  --trace-blue: #79bbff;
+  --trace-violet: #c4a7ff;
+  --radius: 7px;
   color: var(--text);
   background: var(--workbench);
   font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
@@ -34,13 +36,13 @@
 }
 
 body { background: var(--workbench); }
-::selection { background: #25636a; color: #fff; }
+::selection { background: #5148a9; color: #fff; }
 button, input, select, textarea { border-radius: var(--radius); }
 button { background: var(--surface-raised); color: var(--text); border-color: var(--line); }
-button:hover { background: #23363f; border-color: #5a7985; }
+button:hover { background: #263451; border-color: #687aa2; }
 button:disabled { opacity: .55; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
-button.primary:hover { background: #8ae4de; color: var(--accent-ink); }
+button.primary:hover { background: #95f3e1; color: var(--accent-ink); }
 button.subtle { background: var(--soft); color: var(--muted); }
 button.text-button, .icon-button { background: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -81,7 +83,7 @@ main { padding-top: 20px; }
 .lesson-tabs { margin-bottom: 12px; gap: 18px; }
 .lesson-tabs button { font-size: 13px; padding-block: 10px; }
 .lesson-tabs button.active { color: var(--accent); border-color: var(--accent); }
-.panel { background: var(--surface); border-color: var(--line); border-radius: var(--radius); }
+.panel { background: var(--surface); border-color: var(--line); border-radius: 12px; }
 .panel-title h2 { color: var(--text); font-weight: 600; }
 .circuit-panel { padding-top: 13px; }
 .region { color: #abc5cc; }
@@ -162,22 +164,22 @@ main { padding-top: 20px; }
 .notice, .measurement-verdict, .compensation-comparison .comparison-verdict { background: var(--soft); color: #b6cbd5; border-left-color: var(--accent); }
 .success-line { color: var(--success); }
 .error-message { color: var(--danger); background: var(--danger-bg); }
-.lesson-article section p, .article-intro, .experiment-guide ol, details { color: #b4c8d2; }
-.formula, .spectrum-equation, .deep-equation { background: var(--soft); color: #d0e3ec; border-radius: 2px; }
+.lesson-article section p, .article-intro, .experiment-guide ol, details { color: #c0cce6; }
+.formula, .spectrum-equation, .deep-equation { background: var(--soft); color: #dae4ff; border-radius: var(--radius); }
 .lesson-article section { border-top: 1px solid var(--line-soft); padding-top: 20px; }
 .lesson-article section:first-of-type { border-top: 0; }
 .lesson-article h3 > span { color: var(--accent); }
-th { background: var(--soft); color: #a8c1cd; }
+th { background: var(--soft); color: var(--muted); }
 th, td { border-color: var(--line-soft); }
-tbody tr:hover { background: #20313a; }
+tbody tr:hover { background: var(--surface-raised); }
 .current-row, .mos-terminal-table .selected-row { background: var(--accent-soft); color: var(--accent); }
 .requirements strong { color: #d0e5ec; }
 .requirements .success { color: var(--success); }
 .spice-log pre, .netlist-preview pre, .mos-reference-netlist pre { background: #0d171e; color: #b8d5c8; border: 1px solid var(--line); border-radius: 2px; }
 .engine-status { color: var(--success); }
-.dialog { color: var(--text); background: var(--surface); border-color: #54717e; border-radius: 4px; box-shadow: 0 24px 90px var(--shadow); }
+.dialog { color: var(--text); background: var(--surface); border-color: #475678; border-radius: 14px; box-shadow: 0 24px 90px var(--shadow); }
 .dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(2px); }
-.toast { background: var(--surface-raised); color: var(--text); border-color: var(--accent); border-radius: 3px; }
+.toast { background: var(--surface-raised); color: var(--text); border-color: var(--accent); border-radius: 10px; }
 .model-footer { color: #9cb3bf; }
 
 @media(min-width:1191px) {

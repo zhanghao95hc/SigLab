@@ -1,4 +1,4 @@
-import { Lightbulb, RotateCcw, BookmarkPlus, Check } from 'lucide-react';
+import { Lightbulb, RotateCcw, BookmarkPlus, Check, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { LessonId, Params } from '../models';
 import { lessons } from '../content';
@@ -6,6 +6,7 @@ import { extraControls, integerParams } from '../courseSchema';
 import type { ControlSpec } from '../courseSchema';
 import { sramControls } from '../sramSchema';
 import { digitalControls } from '../digitalSchema';
+import '../lab-instruments.css';
 const controls: Record<LessonId, ControlSpec[]> = {
   ...extraControls,
   sram: sramControls,
@@ -40,17 +41,29 @@ function NumericInput({ value, min, max, step, label, onChange, integer = false 
 export function Controls({ lesson, params, activeAxis, setParam, onReset, onSave, saved, answer, onAnswer, showPrediction }: { lesson: LessonId; params: Params; activeAxis?: string; setParam: (key: string, value: number) => void; onReset: () => void; onSave: () => void; saved: boolean; answer: number | null; onAnswer: (value: number | null) => void; showPrediction: boolean }) {
   const l = lessons[lesson];
   return <aside className="parameter-rail">
-    <section className="panel parameter-panel"><h2>参数设置</h2>
-      {lesson === 'opamp' && <div className="compensation-control"><span id="compensation-label">补偿方式</span><div role="group" aria-labelledby="compensation-label" className="compensation-switch">{['普通 Miller', 'Ahuja'].map((name, mode) => <button key={name} className={params.mode === mode ? 'active' : ''} aria-pressed={params.mode === mode} onClick={() => setParam('mode', mode)}>{name}</button>)}</div><p className="muted">两种曲线始终同参数叠加。切换用于查看电路、当前指标及运行 SPICE。</p></div>}
+    <section className="panel parameter-panel"><h2><SlidersHorizontal size={18} aria-hidden="true"/>参数设置</h2>
+      {lesson === 'opamp' && <div className="compensation-control">
+        <span id="compensation-label">补偿方式</span>
+        <div role="group" aria-labelledby="compensation-label" className="compensation-switch">
+          {['普通 Miller', 'Ahuja'].map((name, mode) =>
+            <button key={name} className={params.mode === mode ? 'active' : ''} aria-pressed={params.mode === mode} onClick={() => setParam('mode', mode)}>
+              <i aria-hidden="true" style={{backgroundColor: mode === 0 ? 'var(--trace-primary)' : 'var(--trace-secondary)'}}/>{name}
+            </button>)}
+        </div>
+        <p className="muted">切换电路、当前指标和 SPICE 仿真对象。两条曲线始终按相同参数叠加。</p>
+      </div>}
       {lesson === 'architectures' && <div className="compensation-control"><span>选择架构</span><div role="group" aria-label="ADC 架构" className="compensation-switch">{['Flash', 'SAR', 'Pipeline'].map((name, mode) => <button key={name} className={params.arch === mode ? 'active' : ''} aria-pressed={params.arch === mode} onClick={() => setParam('arch', mode)}>{name}</button>)}</div></div>}
       {controls[lesson].map((c, i, all) => <div className={`control-container ${activeAxis === c.key ? 'is-exploring' : ''}`} key={c.key}>
         {c.group && c.group !== all[i - 1]?.group && <h3 className="control-group">{c.group}</h3>}
         <div className="control">
         {activeAxis === c.key && <p className="explore-axis-hint">本次探索：试着调整这一项</p>}
         <div className="control-label"><label htmlFor={c.key}>{c.label} <span>{c.symbol}</span></label><div className="number-control"><NumericInput value={params[c.key]} min={c.min} max={c.max} step={c.step} integer={integerParams[lesson]?.includes(c.key)} label={`${c.label}数值`} onChange={v => setParam(c.key, v)}/><span>{c.unit}</span></div></div>
-        <input id={c.key} aria-label={c.label} type="range" min={c.min} max={c.max} step={c.step} value={params[c.key]} style={{ '--range-progress': `${(params[c.key] - c.min) / (c.max - c.min) * 100}%` } as React.CSSProperties} onChange={e => setParam(c.key, Number(e.target.value))}/>
+        <input id={c.key} aria-label={c.label} aria-valuetext={c.unit ? `${params[c.key]} ${c.unit}` : undefined} type="range"
+          min={c.min} max={c.max} step={c.step} value={params[c.key]}
+          style={{ '--range-progress': `${(params[c.key] - c.min) / (c.max - c.min) * 100}%` } as React.CSSProperties}
+          onChange={e => setParam(c.key, Number(e.target.value))}/>
         <div className="range-limits"><span>{c.min}</span><span>{c.max} {c.unit}</span></div>
-        {c.key === 'gmb' && <p className="control-help">仅作用于上方 Ahuja 宏模型曲线；低 gmB 表示较弱的电流缓冲能力。MOS SPICE 的 gm 由工作点决定。</p>}
+        {c.key === 'gmb' && <p className="control-help">gmB 只影响 Ahuja 宏模型，值越小，电流缓冲能力越弱。MOS 仿真的 gm 由工作点决定。</p>}
       </div></div>)}
       <div className="button-row"><button onClick={onSave}><BookmarkPlus size={16}/>{saved ? '更新对照' : '保存对照'}</button><button className="subtle" onClick={onReset}><RotateCcw size={15}/>重置</button></div>
       {showPrediction&&<div className="prediction"><h3><Lightbulb size={18}/>先预测，再验证</h3><p>{l.prediction}</p><div className="answer-options">{l.answers.map((a, i) => <button key={a} aria-pressed={answer === i} className={answer === i ? 'chosen' : ''} onClick={() => onAnswer(i)}>{answer === i && <Check size={14}/>}<span>{a}</span></button>)}</div>

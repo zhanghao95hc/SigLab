@@ -15,13 +15,19 @@
 .theory-article .reading-columns .primer-answer {
   color:var(--accent);border-bottom:1px solid var(--line);margin:9px 0 0;padding:0 0 19px;
 }
+.theory-article .lesson-primer h3 {display:flex;align-items:center;gap:9px;}
+.theory-article .lesson-primer h3::before {content:'';width:4px;height:1em;border-radius:4px;background:var(--brand);}
 .theory-article .lesson-primer h3:not(:first-child) {margin:21px 0 6px;font-size:17px;}
 .theory-article .lesson-primer p+p {margin-top:8px;}
-.theory-article .reading-columns .primer-example {margin:22px 0 0;max-width:none;}
+.theory-article .reading-columns .primer-example {margin:22px 0 0;max-width:none;border:none;border-radius:10px;background:linear-gradient(106deg,#282746,#1c2541);}
+.theory-article .primer-example strong {color:#d2c5ff;}
 .theory-article .reading-columns .primer-example p {margin:5px 0 0;font-size:15px;}
-.experiment-preview {padding:20px;background:var(--canvas);border-top:2px solid var(--accent);}
+.experiment-preview {
+  padding:20px;border-radius:12px;border:1px solid #355363;
+  background:radial-gradient(ellipse at top right,#14383e,transparent 65%),var(--canvas);
+}
 .theory-article .experiment-preview h3 {display:flex;align-items:center;gap:8px;font-size:17px;margin:0 0 14px;}
-.experiment-preview h3 svg {color:var(--accent);}
+.experiment-preview h3 svg {color:var(--accent);width:21px;height:21px;}
 .experiment-preview dl {display:grid;grid-template-columns:max-content 1fr;gap:9px 13px;margin:0;font-size:14px;line-height:1.65;}
 .experiment-preview dt,.model-glossary dd {color:var(--muted);}
 .experiment-preview dd,.model-glossary dd {margin:0;}
@@ -39,7 +45,8 @@
 .experiment-preview a svg {flex:none;}
 .model-reader {grid-template-rows:auto 1fr;}
 .model-topics {grid-column:1;grid-row:1/3;}
-.model-glossary {grid-column:2;padding:0;margin:0;}
+.model-glossary {grid-column:2;padding:14px 18px;margin:0;background:#1a233a;border-radius:12px;border:1px solid var(--line);}
+.model-glossary dl>div:last-child {border:0;}
 .model-glossary summary {font-weight:600;font-size:16px;cursor:pointer;color:var(--text);}
 .model-glossary dl {margin:8px 0 0;}
 .model-glossary dl>div {display:grid;grid-template-columns:78px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--line-soft);font-size:14px;line-height:1.6;}
@@ -73,13 +80,17 @@
 .derivation-body {padding:0 0 24px;}
 .theory-article .derivation-body ol {margin:0 0 20px;padding-left:26px;}
 .theory-article .derivation-body li::marker {color:var(--accent);}
-.derivation-equations {background:var(--canvas);padding:7px 0;}
+.derivation-equations {background:var(--canvas);padding:7px 0;border-radius:10px;}
 .derivation-equations .formula {padding:4px 12px;}
-.derivation-notes {padding:15px 18px;background:var(--soft);}
+.derivation-notes {padding:15px 18px;border-radius:10px;background:linear-gradient(125deg,#292740,var(--soft));}
 .derivation-notes strong {display:block;margin:0;}
 .derivation-notes strong+ p + strong {margin-top:14px;color:var(--muted);}
 .theory-article .deep-question {margin:14px 0 0;padding:10px 0;border-top:1px solid var(--line);}
 .theory-article .deep-question summary {color:var(--accent);cursor:pointer;font-size:16px;}
+.challenge-article .requirements>div {font-size:14px;padding:12px 4px;line-height:1.5;}
+.challenge-article h2 svg {color:var(--orange);}
+.challenge-article .requirements svg:not(.success) {color:var(--brand);}
+.challenge-article .requirements strong {font-size:13px;color:#e1e7fa;}
 @media(max-width:980px){
  .course-main .theory-article {padding:20px;}
  .reading-columns,.model-reader,.derivation-body {grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:18px;}
@@ -88,6 +99,8 @@
  .model-explanation {padding-left:0;}
 }
 @media(max-width:680px){
+ .model-glossary {padding:10px 12px;}
+ .challenge-article .requirements>div {font-size:13px;}
  .course-main .theory-article {padding:16px 14px;}
  .theory-article .reading-columns p,.theory-article .model-reader p,.theory-article .derivation-body li {font-size:15px;line-height:1.8;}
  .theory-article .reading-columns .primer-answer {padding-bottom:14px;}

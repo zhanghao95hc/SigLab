@@ -104,6 +104,31 @@ try{
   counts[topic]+=layout.count;
  }
  return counts;`);
+ await step('Course navigation, stage artwork and responsive toolbar',`
+ await page.setViewportSize({width:1360,height:870});
+ await go('opamp','lab','overview');
+ await page.locator('.engine-light[data-engine="ready"]').waitFor();
+ await page.locator('.course-directory').waitFor();
+ const art=await page.locator('.route-intro img').evaluateAll(async images=>{
+   await Promise.all(images.map(img=>img.decode()));
+   return images.map(img=>img.currentSrc);
+ });
+ check(new Set(art).size===3,'Missing stage illustration');
+ const rail=page.locator('#course-navigation');
+ const before=await page.locator('.course-directory').boundingBox();
+ await page.getByRole('button',{name:'收起课程导航',exact:true}).click();
+ await rail.waitFor({state:'hidden'});
+ check((await page.locator('.course-directory').boundingBox()).width>before.width,'Collapsed navigation did not release space');
+ await page.reload();
+ await page.getByRole('button',{name:'展开课程导航',exact:true}).click();
+ await rail.waitFor({state:'visible'});
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('.course-directory a').first().click();
+ await page.locator('[data-main-observation]').first().waitFor();
+ await page.locator('[data-main-observation]').first().scrollIntoViewIfNeeded();
+ const gap=await page.evaluate(()=>document.querySelector('.course-subnav').getBoundingClientRect().top-document.querySelector('.lesson-tabs').getBoundingClientRect().bottom);
+ check(Math.abs(gap)<1,'Gap or overlap between the two sticky toolbars');
+ return {artwork:art.length,sidebarPreference:true,toolbarGap:gap};`);
  await step('Course storage isolation, migration and quota warning',`
  await page.setViewportSize({width:1440,height:900});
  await go('intro','principles','concepts');

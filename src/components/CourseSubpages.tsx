@@ -1,4 +1,7 @@
-import { ArrowLeft, ArrowRight, ListTree } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock3, ListTree, Route } from 'lucide-react';
+import scope from '../assets/route-scope.webp';
+import chip from '../assets/route-chip.webp';
+import board from '../assets/route-board.webp';
 import { courseHref,courseLearningPaths,learningTierLabels } from '../coursePages';
 import type { CourseLocation, CoursePage } from '../coursePages';
 import type { LessonId } from '../courseSchema';
@@ -7,6 +10,7 @@ import { lessons } from '../content';
 import { lessonTechnicalGuide } from '../lessonTechnicalGuide';
 
 const tiers = ['basic','validation','extension'] as const;
+const instruments={basic:scope,validation:chip,extension:board};
 const pageNumber = (index:number)=>String(index+1).padStart(2,'0');
 
 export function CourseSubnav({route,pages,queue,onPage}:{route:CourseLocation;pages:CoursePage[];queue?:SpiceQueue;onPage:(id:string)=>void}){
@@ -14,11 +18,13 @@ export function CourseSubnav({route,pages,queue,onPage}:{route:CourseLocation;pa
  const link=(p:CoursePage)=>courseHref(route.lesson,route.tab,p.id);
  const lab=route.tab==='lab';
  const option=(p:CoursePage)=><option key={p.id} value={p.id}>{pageNumber(pages.indexOf(p))} · {p.title}</option>;
- return <nav className={'course-subnav '+(lab?'lab-nav':'principles-nav')} aria-label={lab?'本章实验子页':'本章原理子页'}>
+ const overview=lab&&route.page==='overview';
+ return <nav className={'course-subnav '+(lab?'lab-nav':'principles-nav')+(overview?' route-index':'')} aria-label={lab?'本章实验子页':'本章原理子页'}>
+  {overview&&<h2><Route size={22}/>实验路线</h2>}
   {!lab&&<div className="principle-links">{pages.map((p,i)=><a key={p.id} href={link(p)} aria-current={route.page===p.id?'page':undefined}><span>{pageNumber(i)}</span>{p.title}</a>)}</div>}
   {lab&&route.page!=='overview'&&<a className="course-directory-back" href={courseHref(route.lesson,'lab')}><ListTree size={17}/>实验路线</a>}
   <label className="course-subpage-picker"><select aria-label="选择本章子页" value={route.page} onChange={e=>onPage(e.target.value)}>
-   {lab?<>{option(pages[0])}{tiers.map(tier=><optgroup key={tier} label={learningTierLabels[tier]}>{pages.filter(p=>p.tier===tier).map(option)}</optgroup>)}</>:pages.map(option)}
+   {lab?<>{overview?<option value="overview">跳转到实验…</option>:option(pages[0])}{tiers.map(tier=><optgroup key={tier} label={learningTierLabels[tier]}>{pages.filter(p=>p.tier===tier).map(option)}</optgroup>)}</>:pages.map(option)}
   </select></label>
   <div className="course-page-arrows">
    {index>0&&<a href={link(pages[index-1])} aria-label={'上一子页 · '+pages[index-1].title}><ArrowLeft size={16}/></a>}
@@ -32,15 +38,20 @@ export function CourseSubnav({route,pages,queue,onPage}:{route:CourseLocation;pa
 export function LabDirectory({route,pages}:{route:CourseLocation;pages:CoursePage[]}){
  const routePlan=courseLearningPaths[route.lesson];
  const guide=lessonTechnicalGuide[route.lesson];
- const cards=(items:CoursePage[])=> <ol>{items.map(p=><li key={p.id}><a href={courseHref(route.lesson,'lab',p.id)}>
+ const cards=(items:CoursePage[])=> <ol>{items.map(p=><li key={p.id}><a href={courseHref(route.lesson,'lab',p.id)}
+   title={guide.lab===p.id?guide.model:undefined}>
   <b aria-hidden="true">{pageNumber(pages.indexOf(p))}</b>
-  <strong>{p.title}</strong><span>{p.expected}</span><small>{guide.lab===p.id?guide.model+' · ':''}约 {p.minutes} 分钟</small><ArrowRight aria-hidden="true" size={17}/>
+  <strong>{p.title}</strong><span>{p.expected}</span><small><Clock3 size={15} aria-hidden="true"/>约 {p.minutes} 分钟</small><ArrowRight aria-hidden="true" size={18}/>
  </a></li>)}</ol>;
- return <section className="panel course-directory" aria-label="本章实验路线">
+ return <section className="course-directory" aria-label="本章实验路线">
   {tiers.map(tier=>{
    const items=pages.filter(p=>p.tier===tier);
-   return <section key={tier} aria-label={learningTierLabels[tier]}>
-    <div><h3>{learningTierLabels[tier]}</h3><p>{tier==='basic'?'先熟悉'+routePlan.prerequisite+'。':tier==='validation'?'对照预测与读数，确认模型、测量窗口和判据。':'按兴趣选做，进一步比较参数或系统取舍。'}</p></div>
+   return <section key={tier} data-tier={tier} aria-label={learningTierLabels[tier]}>
+    <div className="route-intro">
+     <img src={instruments[tier]} alt="" width="240" height="112"/>
+     <h3>{learningTierLabels[tier]}</h3>
+     <p>{tier==='basic'?'先熟悉'+routePlan.prerequisite+'。':tier==='validation'?'核对模型、测量窗口和验收条件。':'选做进阶实验，比较不同的设计取舍。'}</p>
+    </div>
     {cards(items)}
    </section>;
   })}

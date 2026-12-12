@@ -1,5 +1,5 @@
 /* Reading and drawing share a palette, with different information densities. */
-:root{--canvas-grid:#29414b38;--line-soft:#263640;--signal-q:var(--trace-primary);--signal-qb:var(--trace-secondary);--signal-bl:var(--trace-blue);--signal-blb:var(--trace-violet);--signal-wl:var(--trace-reference)}
+:root{--signal-q:var(--trace-primary);--signal-qb:var(--trace-secondary);--signal-bl:var(--trace-blue);--signal-blb:var(--trace-violet);--signal-wl:var(--trace-reference)}
 .workspace.reading-workspace{max-width:1100px}
 .theory-article{padding:30px 32px;font-size:16px;line-height:1.95}
 .theory-article p,.theory-article li{font-size:16px;line-height:1.95}

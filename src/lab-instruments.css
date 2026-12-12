@@ -1,0 +1,190 @@
+/* Leave room for both sticky navigation rows. Tall panels follow normal document scrolling. */
+@media (min-width:941px) {
+  .course-main .parameter-rail {top:114px;}
+}
+.course-main .parameter-panel :is(input,button),
+.course-main .lab-column>.chart-panel :is(input,button) {scroll-margin-top:125px;}
+.course-main .parameter-panel h2 {
+  display:flex;align-items:center;gap:10px;
+  font-size:17px;line-height:1.45;
+  border-color:var(--line-soft);
+}
+.course-main .parameter-panel h2 svg {color:var(--brand);}
+.course-main .compensation-control {margin-bottom:18px;}
+.course-main .compensation-control>span {font-size:14px;}
+.course-main .compensation-control p,
+.course-main .control-help {font-size:12px;line-height:1.7;color:var(--muted);}
+.course-main .compensation-switch,
+.course-main .circuit-panel .diagram-view-switch {
+  gap:3px;padding:4px;background:var(--canvas);border:1px solid var(--line-soft);border-radius:10px;
+}
+.course-main .circuit-panel .diagram-view-switch {width:fit-content;max-width:100%;}
+.course-main :is(.compensation-switch,.circuit-panel .diagram-view-switch) button {
+  min-height:34px;padding:6px 10px;font-size:13px;
+  background:transparent;color:var(--muted);border:1px solid transparent;
+}
+.course-main :is(.compensation-switch,.circuit-panel .diagram-view-switch) button:hover {
+  color:var(--text);background:var(--surface-raised);
+}
+.course-main :is(.compensation-switch,.circuit-panel .diagram-view-switch) button.active {
+  background:color-mix(in srgb,var(--brand) 18%,var(--canvas));
+  border-color:color-mix(in srgb,var(--brand) 42%,var(--canvas));
+  color:var(--text);font-weight:600;
+}
+.course-main .compensation-switch button {padding-inline:4px;}
+.course-main .compensation-switch button i {width:8px;height:8px;border-radius:50%;flex:none;}
+
+.course-main .parameter-panel .control-group {font-size:14px;color:var(--brand);border-color:var(--line-soft);}
+.course-main .control-container.is-exploring {border-radius:var(--radius);}
+.course-main .control-container .control-group {margin-top:12px;}
+.course-main .parameter-panel .control-container:first-of-type .control-group {border:0;margin-top:0;padding-top:0;}
+.course-main .control {margin-bottom:14px;}
+.course-main .control-label {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;
+  font-size:14px;gap:4px 6px;margin:0;color:var(--text);
+}
+.course-main .control-label label {white-space:normal;line-height:1.5;overflow-wrap:anywhere;cursor:pointer;}
+.course-main .control-label label>span {
+  display:inline-block;max-width:100%;padding:0;font:12px/1.3 Consolas,monospace;color:var(--muted);
+}
+.course-main .number-control {
+  background:var(--canvas);border-radius:7px;padding:4px 7px;min-height:32px;
+  gap:5px;color:var(--muted);font-size:12px;
+}
+.course-main .number-control>span:empty {display:none;}
+.course-main .number-control input {
+  width:7ch;min-width:0;color:var(--accent);font-size:14px;line-height:1.4;font-weight:600;
+  border:0;text-align:right;
+}
+.course-main .number-control input:focus {outline:none;}
+.course-main .control:focus-within label {color:var(--accent);}
+.course-main .number-control:focus-within {
+  border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent);
+}
+.course-main .parameter-input-feedback {font-size:12px;border-radius:6px;}
+.course-main .lab-column>.chart-panel .plot-cursor {--range-progress:0%;}
+.course-main :is(.control,.lab-column>.chart-panel .plot-cursor) input[type="range"] {
+  /* Keep the native keyboard / touch behavior, with a 26 px pointer target. */
+  --track:linear-gradient(to right,var(--accent) var(--range-progress),var(--line) var(--range-progress));
+  --knob:0 0 0 2px var(--surface);
+  appearance:none;display:block;height:26px;background:none;margin:0;padding:0;cursor:pointer;border-radius:6px;
+}
+.course-main :is(.control,.lab-column>.chart-panel .plot-cursor) input[type="range"]:is(:hover,:focus-visible,:active) {
+  --knob:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent);
+}
+.course-main :is(.control,.lab-column>.chart-panel .plot-cursor) input[type="range"]::-webkit-slider-runnable-track {
+  background:var(--track);height:5px;border-radius:5px;
+}
+.course-main :is(.control,.lab-column>.chart-panel .plot-cursor) input[type="range"]::-moz-range-track {
+  background:var(--track);height:5px;border-radius:5px;
+}
+.course-main :is(.control,.lab-column>.chart-panel .plot-cursor) input[type="range"]::-webkit-slider-thumb {
+  appearance:none;border-radius:50%;
+  background:var(--surface);border:3px solid var(--accent);box-shadow:var(--knob);
+  width:15px;height:15px;margin-top:-5px;
+}
+.course-main :is(.control,.lab-column>.chart-panel .plot-cursor) input[type="range"]::-moz-range-thumb {
+  border-radius:50%;
+  box-sizing:border-box;background:var(--surface);border:3px solid var(--accent);box-shadow:var(--knob);width:15px;height:15px;
+}
+.course-main .range-limits {font-size:11px;color:var(--muted);line-height:1.25;}
+.course-main .parameter-panel>.button-row button {font-size:13px;}
+.course-main .parameter-panel>.button-row button:first-child {color:var(--accent);}
+.course-main .prediction {
+  border-color:color-mix(in srgb,var(--orange) 28%,var(--surface));
+  background:color-mix(in srgb,var(--orange) 5%,var(--surface));border-radius:10px;
+}
+.course-main .prediction h3 {font-size:14px;}
+.course-main .prediction p,.course-main .prediction .prediction-result {color:var(--text);font-size:13px;}
+.course-main .answer-options button {
+  font-size:12px;line-height:1.55;min-height:36px;
+  background:var(--surface);border-color:var(--line);
+}
+.course-main .answer-options button:hover {border-color:var(--brand);}
+.course-main .answer-options button.chosen {
+  background:var(--accent-soft);color:var(--accent);border-color:var(--accent);
+}
+.course-main .answer-options button svg {flex:none;}
+
+/* Lab readouts stay in the circuit section. Waveform traces retain their original colors. */
+.course-main .lab-column>.circuit-panel>.panel-title {flex-wrap:wrap;gap:5px 12px;}
+.course-main .lab-column>.circuit-panel>.panel-title h2 {font-size:17px;}
+.course-main .lab-column>.circuit-panel .region {font-size:12px;}
+.course-main .lab-column>.circuit-panel :is(.unit-canvas,.mos-canvas-scroll,.circuit) {border-radius:var(--radius);}
+/* Fit the output node on laptop screens without shrinking the zoomable drawing on phones. */
+@media (min-width:1240px) {
+  .course-main .mos-schematic-content>.mos-canvas-scroll>.mos-schematic {min-width:680px;}
+}
+.course-main .lab-column>.circuit-panel :is(.unit-toolbar,.mos-toolbar) {font-size:12px;color:var(--muted);}
+.course-main .lab-column>.circuit-panel :is(.unit-toolbar,.mos-toolbar) button {font-size:12px;}
+.course-main .lab-column>.circuit-panel>.metrics {
+  grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 0;padding-block:16px;container-type:inline-size;
+}
+.course-main .lab-column>.circuit-panel>.metrics>div {padding-inline:12px;}
+.course-main .lab-column>.circuit-panel>.metrics span {font-size:13px;line-height:1.5;}
+.course-main .lab-column>.circuit-panel>.metrics strong {
+  font-size:clamp(16px,2.8cqi,22px);font-weight:600;color:var(--text);
+  white-space:normal;overflow-wrap:anywhere;letter-spacing:-.3px;
+}
+.course-main .lab-column>.chart-panel .plot-tabs {gap:18px;margin-bottom:12px;}
+.course-main .lab-column>.chart-panel .plot-tabs button {
+  font-size:14px;min-height:46px;padding-inline:3px;border-radius:0;
+}
+.course-main .lab-column>.chart-panel .plot-tabs button:hover {color:var(--text);}
+.course-main .lab-column>.chart-panel .plot-tabs button.active {color:var(--accent);}
+.course-main .lab-column>.chart-panel .step-window :is(button,span) {font-size:12px;}
+.course-main .lab-column>.chart-panel .step-window button {min-height:30px;}
+.course-main .lab-column>.chart-panel .legend {font-size:12px;color:var(--text);}
+.course-main .lab-column>.chart-panel .legend i {border-width:3px 0 0;}
+.course-main .lab-column>.chart-panel .plot-wrap {border-radius:9px;}
+.course-main .lab-column>.chart-panel .plot-tools {
+  gap:8px 12px;font-size:12px;line-height:1.5;flex-wrap:wrap;
+  margin:0;padding:10px 12px;border-top:1px solid var(--line-soft);
+}
+.course-main .lab-column>.chart-panel .plot-tools button {font-size:12px;flex:none;}
+.course-main .lab-column>.chart-panel .plot-tools button[aria-expanded="true"] {
+  background:var(--accent-soft);color:var(--accent);border-color:var(--accent);
+}
+.course-main .lab-column>.chart-panel .plot-cursor {margin:0;border:0;border-top:1px solid var(--line-soft);border-radius:0 0 9px 9px;}
+.course-main .lab-column>.chart-panel .plot-cursor label {font-size:12px;}
+.course-main .lab-column>.chart-panel .plot-readings {font-size:13px;}
+.course-main .lab-column>.chart-panel .plot-readings small {font-size:11px;}
+.course-main .lab-column>.chart-panel .chart-footer,
+.course-main .lab-column>.chart-panel .chart-footer button {font-size:12px;line-height:1.6;}
+.course-main .lab-column>.chart-panel .chart-footer button {flex:none;}
+
+@media (max-width:940px) {
+  .course-main .parameter-panel .control-container:has(.control-help) {grid-column:1/-1;}
+  .course-main .parameter-panel .control {margin-bottom:8px;}
+  .course-main :is(.control,.lab-column>.chart-panel .plot-cursor) input[type="range"] {height:32px;}
+  .course-main .compensation-control {margin-bottom:5px;}
+}
+@media (max-width:840px),(min-width:941px) and (max-width:1220px) {
+  .course-main .lab-column>.circuit-panel>.metrics {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .course-main .lab-column>.circuit-panel>.metrics>div:nth-child(2) {border-right:none;}
+}
+@media (max-width:780px) {
+  .course-main .control-label {display:flex;flex-wrap:wrap;}
+  .course-main .control-label label {width:100%;font-size:13px;}
+  .course-main .number-control {width:100%;justify-content:flex-end;}
+  .course-main .number-control input {flex:1;font-size:16px;}
+  .course-main .parameter-panel .control-container:has(.control-help) .control-label {display:grid;}
+  .course-main .lab-column>.chart-panel .plot-tabs {gap:10px;}
+  .course-main .lab-column>.chart-panel .plot-tabs button {font-size:13px;}
+  .course-main .lab-column>.circuit-panel :is(.unit-toolbar,.mos-toolbar) {font-size:11px;}
+}
+@media (max-width:380px) {
+  .course-main .parameter-panel {grid-template-columns:minmax(0,1fr);}
+  .course-main .primary-column:has(.extra-circuit)~.parameter-rail .parameter-panel .control-container {
+    display:block;width:100%;margin-right:0;
+  }
+  .course-main .control-label {display:grid;}
+  .course-main .number-control {width:auto;}
+  .course-main .number-control input {flex:none;}
+  .course-main .lab-column>.circuit-panel>.metrics>div {padding-inline:6px;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .course-main .number-control {transition:border-color .15s,box-shadow .15s;}
+  .course-main .control input[type="range"]::-webkit-slider-thumb {transition:box-shadow .15s;}
+  .course-main .control input[type="range"]::-moz-range-thumb {transition:box-shadow .15s;}
+}

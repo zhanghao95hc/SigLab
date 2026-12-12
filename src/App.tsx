@@ -1,6 +1,9 @@
 import { defaultMosNumerics, validateMosNumerics } from './mosNumerics';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Microchip, BookOpen, Check, ChevronRight, Menu, NotebookPen, PanelLeftClose, Waves } from 'lucide-react';
+import { ArrowRight, BookOpen, Bookmark, Check, ChevronsLeft, ChevronsRight, Flag, FlaskConical, Menu, Microchip, NotebookPen, PanelLeftClose, Trophy, Waves } from 'lucide-react';
+import signalMark from './assets/signal.svg';
+import { LessonSignal } from './components/LessonSignal';
+import { spiceStatusLabels } from './spiceConnection';
 import { defaults, validateParams } from './models';
 import type { LessonId, Params } from './models';
 import { lessons } from './content';
@@ -24,10 +27,12 @@ import { courseHref, coursePages, courseTabs as tabs, readCourseLocation,learnin
 import type { CourseTab } from './coursePages';
 import './course-pages.css';
 import './course-reading.css';
+import './course-shell.css';
 import { lessonTechnicalGuide } from './lessonTechnicalGuide';
 import { courseVersion } from './buildInfo';
 import { captureCourseExperimentSnapshot,restoreCourseExperimentSnapshot } from './courseExperimentSnapshot';
 const ids = lessonIds;
+const tabIcons = {principles:BookOpen, lab:FlaskConical, challenge:Trophy, references:Bookmark};
 const ExplorePanel = lazy(() => import('./components/ExplorePanel').then(m => ({ default: m.ExplorePanel })));
 const Lab=lazy(()=>import('./components/Lab').then(m=>({default:m.Lab})));
 const ExtraLab=lazy(()=>import('./components/ExtraLab').then(m=>({default:m.ExtraLab})));
@@ -40,6 +45,7 @@ function initialParams() {
 }
 export default function CourseApp() {
   const navigationRef = useRef<HTMLElement>(null);
+  const [collapsed, setCollapsed] = useState(() => readStored('sidebar-collapsed', false, value => value===true));
   const observation = useRef<{lesson:LessonId;page:string;spec:Exploration}|null>(null);
   const [route,setRoute] = useState(() => readCourseLocation(location.hash)), [allParams, setAllParams] = useState(initialParams);
   const {lesson,tab,page}=route, pages=coursePages(lesson,tab), currentPage=pages.find(p=>p.id===page)!;
@@ -189,21 +195,57 @@ export default function CourseApp() {
   }
   const close = () => setDialog(null);
   const guide = lessonTechnicalGuide[lesson];
-  return <SessionScope scope={lesson}><div className="app-shell">
+  const SidebarToggle=collapsed?ChevronsRight:ChevronsLeft;
+  const engineStatus=spiceConnection.status;
+  const engineLabel=engineStatus==='ready'?'ngspice 已连接':spiceStatusLabels[engineStatus];
+  return <SessionScope scope={lesson}><div className={'app-shell'+(collapsed?' sidebar-collapsed':'')}>
     {mobileNav && <div className="navigation-scrim" aria-hidden="true" onClick={() => setMobileNav(false)}/>}
-    <aside id="course-navigation" ref={navigationRef} className={`sidebar ${mobileNav ? 'mobile-open' : ''}`}><a className="brand" href="#intro" onClick={() => navigate('intro')}><Microchip size={35} strokeWidth={1.5}/><span><strong>Signal Lab</strong><small>信号实验室</small></span></a><button className="mobile-nav-close icon-button" aria-label="收起导航" onClick={() => setMobileNav(false)}><PanelLeftClose size={20}/></button>
-      <nav aria-label="课程单元">{ids.map(id => <button key={id} className={`nav-item ${lesson === id ? 'active' : ''}`} aria-current={lesson === id ? 'page' : undefined} onClick={() => navigate(id)}><span className="nav-number">{String(lessons[id].number).padStart(2, '0')}</span><span>{lessons[id].title}</span>{completed.includes(id) && <Check size={16}/>}</button>)}<div className="nav-divider"/><button className="nav-item" onClick={() => { setDialog('map'); setMobileNav(false); }}><BookOpen size={20} strokeWidth={1.5}/>课程地图</button></nav>
-      <div className="sidebar-bottom"><a className="nav-item" href="#workbench"><Microchip size={22} strokeWidth={1.5}/>电路工作台<ChevronRight size={16}/></a><div className="learning-progress"><span>挑战进度</span><strong>{completed.length} / {ids.length} 单元</strong></div><progress className="course-progress" aria-label="课程完成进度" value={completed.length} max={ids.length}/><button className="nav-item" onClick={() => { setDialog('records'); setMobileNav(false); }}><NotebookPen size={22} strokeWidth={1.5}/>我的笔记<ChevronRight size={16}/></button></div>
+    <aside id="course-navigation" ref={navigationRef} className={`sidebar ${mobileNav ? 'mobile-open' : ''}`}>
+      <a className="brand" href="#intro" onClick={() => navigate('intro')}><img src={signalMark} width="52" height="34" alt=""/><strong>Signal Lab</strong></a>
+      <button className="mobile-nav-close icon-button" aria-label="收起导航" onClick={() => setMobileNav(false)}><PanelLeftClose size={20}/></button>
+      <div className="chapter-label" aria-hidden="true">课程单元</div>
+      <nav aria-label="课程单元">
+        {ids.map(id => <button key={id} className={'nav-item'+(lesson===id?' active':'')} aria-current={lesson===id?'page':undefined} onClick={()=>navigate(id)}>
+          <span className="nav-number">{String(lessons[id].number).padStart(2,'0')}</span>
+          <span>{lessons[id].title}</span>
+          {completed.includes(id)&&<Check size={15} aria-label="已完成"/>}
+        </button>)}
+      </nav>
+      <div className="sidebar-bottom">
+        <button className="nav-item" onClick={()=>{setDialog('map');setMobileNav(false);}}><BookOpen size={19}/>课程地图</button>
+        <a className="nav-item" href="#workbench"><Microchip size={20}/>电路工作台<ArrowRight size={18}/></a>
+        <div className="learning-progress"><Flag size={18}/><span>挑战进度</span><strong>{completed.length} / {ids.length}</strong></div>
+        <progress className="course-progress" aria-label="课程完成进度" value={completed.length} max={ids.length}/>
+        <button className="nav-item" onClick={()=>{setDialog('records');setMobileNav(false);}}><NotebookPen size={19}/>我的笔记</button>
+      </div>
     </aside>
-    <div className="main-shell"><header className="topbar"><div className="breadcrumb"><button className="mobile-menu icon-button" aria-label="打开课程导航" aria-expanded={mobileNav} aria-controls="course-navigation" onClick={() => setMobileNav(true)}><Menu size={21}/></button><span>{content.group}</span><span className="slash">/</span><span>单元 {content.number}</span></div><button onClick={() => { setDialog('records'); setMobileNav(false); }}><NotebookPen size={16}/>实验记录{records.length > 0 && <span className="record-count">{records.length}</span>}</button></header>
-      <main className="course-main"><div className="lesson-heading"><h1>{content.title}</h1><p>{content.subtitle}</p></div>
-        <div className="lesson-tabs" role="tablist" aria-label="学习内容">{tabs.map(({ id, title }, i) => <button role="tab" id={`tab-${id}`} key={id} aria-selected={tab === id} aria-controls="lesson-content" tabIndex={tab === id ? 0 : -1} onKeyDown={e => {
+    <div className="main-shell">
+      <header className="topbar">
+        <div className="breadcrumb">
+          <button className="mobile-menu icon-button" aria-label="打开课程导航" aria-expanded={mobileNav} aria-controls="course-navigation" onClick={()=>setMobileNav(true)}><Menu size={21}/></button>
+          <button className="desktop-menu" aria-label={collapsed?'展开课程导航':'收起课程导航'} title={collapsed?'展开课程导航':'收起课程导航'}
+            aria-expanded={!collapsed} aria-controls="course-navigation" onClick={()=>{setCollapsed(!collapsed);writeStored('sidebar-collapsed',!collapsed);}}>
+            <SidebarToggle size={18}/>
+          </button>
+          <span>{content.group}</span><span className="slash">/</span><span>单元 {String(content.number).padStart(2,'0')}</span>
+        </div>
+        <div className="course-actions">
+          <span className="engine-light" data-engine={engineStatus} title={engineLabel} role="status"><span>{engineLabel}</span></span>
+          <button onClick={()=>{setDialog('records');setMobileNav(false);}}><NotebookPen size={16}/>实验记录{records.length>0&&<span className="record-count">{records.length}</span>}</button>
+        </div>
+      </header>
+      <main className="course-main">
+        <div className={'lesson-heading'+(tab==='lab'&&page!=='overview'?' compact':'')}>
+          <div><h1>{content.title}</h1><p>{content.subtitle}</p></div>
+          <LessonSignal lesson={lesson}/>
+        </div>
+        <div className="lesson-tabs" role="tablist" aria-label="学习内容">{tabs.map(({ id, title }, i) => { const Icon=tabIcons[id];return <button role="tab" id={`tab-${id}`} key={id} aria-selected={tab === id} aria-controls="lesson-content" tabIndex={tab === id ? 0 : -1} onKeyDown={e => {
           let next: CourseTab | undefined;
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length].id;
           if (e.key === 'Home') next = tabs[0].id;
           if (e.key === 'End') next = tabs[tabs.length - 1].id;
           if (next) { e.preventDefault(); focusTab(next); }
-        }} className={tab === id ? 'active' : ''} onClick={() => focusTab(id)}>{title}</button>)}</div>
+        }} className={tab === id ? 'active' : ''} onClick={() => focusTab(id)}><Icon size={18} aria-hidden="true"/>{title}</button>;})}</div>
         {pages.length>1&&<CourseSubnav route={route} pages={pages} queue={tab==='lab'?spiceConnection.queue:undefined} onPage={id=>navigate(lesson,tab,id)}/>}
         <div id="lesson-content" role="tabpanel" aria-labelledby={'tab-'+tab} tabIndex={0} data-course-page={page}>
           <h2 className="course-sr-heading" ref={pageHeading} tabIndex={-1}>{currentPage.title}</h2>
