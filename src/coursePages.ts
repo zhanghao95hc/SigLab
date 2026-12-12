@@ -20,8 +20,24 @@ const principles:Partial<Record<LessonId,CoursePage>>={
  architectures:page('atlas','ADC 架构图谱','逐个认识 ADC 架构的信号路径和取舍。'),
  sram:page('variation-guide','PVT 与失配原理','区分全局工艺条件与局部失配，理解对读写裕量的影响。'),
 };
-const overview=page('overview','实验路线','选择一项实验，逐步从电路与波形走到实际测量。');
-const core=page('core','电路与波形实验','改变参数，直接观察电路行为、波形和指标。',true);
+const overview=page('overview','实验路线','按学习顺序进入实验，也可以直接选择要验证的指标。');
+const coreLessons:Record<LessonId,[string,string]>={
+ intro:['RC 阶跃与频率响应','改变电阻或电容，对照时间常数、截止频率与阶跃残差。'],
+ device:['MOS 工作区与跨导','改变栅源和漏源电压，辨认工作区，观察漏电流与局部斜率。'],
+ mos:['共源级的增益与摆幅','检查静态漏压和饱和余量，再比较增益、带宽和失真。'],
+ bias:['差分对的电流分配','观察差分输入如何改变支路电流，检查电流镜误差。'],
+ folded:['折叠支路与共模反馈','从支路电流、共模电压和节点余量检查偏置是否可行。'],
+ opamp:['运放补偿与稳定性','对比频响和阶跃响应，检查交越频率与相位裕度。'],
+ noise:['噪声与谐波失真','区分输入噪声和非线性失真，观察信号幅度对 SNDR 的影响。'],
+ sampling:['采样保持与建立误差','改变电容和采集时间，比较建立误差与热噪声。'],
+ comparator:['比较器再生与失调','改变差分输入，观察判决方向和再生延迟。'],
+ dac:['电容 DAC 的传输特性','比较理想与实际码阶，定位失配引起的线性误差。'],
+ sar:['SAR 逐位逼近','沿着每一位的试探码和比较结果，追踪数字输出。'],
+ architectures:['ADC 架构对比','比较不同转换方式的资源、延迟和吞吐能力。'],
+ delta:['ΔΣ 调制与噪声整形','观察反馈码流，检查过采样对带内误差的影响。'],
+ sram:['6T 单元保持、读与写','跟踪字线、位线和内部节点，比较读扰动与写入能力。'],
+ digital:['CMOS 逻辑与延迟','从逻辑电平和边沿理解负载、延迟与动态功耗。'],
+};
 const explore=page('explore','引导式短实验','选一个问题，用 A/B 条件验证你的预测。');
 const scan=page('scan','单变量设计扫描','固定其它参数，比较一个参数变化带来的设计取舍。',true);
 const method=page('method','实验任务与方法','查看实验步骤、检查点和测量边界。');
@@ -102,7 +118,17 @@ function withLearningPath(lesson:LessonId,p:CoursePage):CoursePage {
 }
 export function coursePages(lesson:LessonId,tab:CourseTab):CoursePage[]{
  if(tab==='principles'){const topic=principles[lesson];return [concepts,figures,model,...(topic?[topic]:[]),derivation,selfTest];}
- if(tab==='lab')return [overview,core,explore,...(specialLabs[lesson]??[]),page('measurements','一键验收与测量','运行预设实验自动对照目标，查看测量窗口、波形与频谱。'),scan,method,acquisition].map(p=>p.id==='overview'?p:withLearningPath(lesson,p));
+ if(tab==='lab'){
+  const core=page('core',...coreLessons[lesson],true);
+  const available=[core,explore,...(specialLabs[lesson]??[]),page('measurements','一键验收与测量','按预设条件核对目标，查看测量窗口与误差来源。'),scan,method,acquisition];
+  const {basic,validation}=courseLearningPaths[lesson];
+  const order=[...basic,...validation];
+  // The directory, select, previous and next links all follow this one sequence.
+  return [overview,...[
+   ...order.map(id=>available.find(p=>p.id===id)!),
+   ...available.filter(p=>!order.includes(p.id)),
+  ].map(p=>withLearningPath(lesson,p))];
+ }
  return [tab==='challenge'?page('main','设计挑战','核对规格与设计取舍。',true):page('main','参考阅读','沿着教材与原始论文深入。')];
 }
 export function courseLocation(lesson:LessonId,tab:CourseTab='principles',id?:string):CourseLocation{

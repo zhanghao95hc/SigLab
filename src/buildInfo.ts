@@ -1,3 +1,3 @@
 // Generated from source content before each production build.
-export const buildId = '1d40df1f23f213fe8cd42a14';
+export const buildId = '2a0abc7c7712293c6935649e';
 export const courseVersion = '0.17.0';

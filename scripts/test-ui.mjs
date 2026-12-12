@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { lessonIds } from '../src/courseSchema.ts';
 const execute=promisify(execFile),origin=process.argv[2]||'http://127.0.0.1:5190';
 if(new URL(origin).hostname!=='127.0.0.1')throw Error('Use an exact localhost course URL.');
 const cli = playwrightCliPath();
@@ -53,6 +54,56 @@ try{
  await step('15 chapters on mobile / no page overflow / reading layout',`
  await page.setViewportSize({width:390,height:844});const ids=['intro','device','mos','bias','folded','opamp','noise','sampling','comparator','dac','sar','architectures','delta','sram','digital'];const heights={};for(const id of ids){await go(id,'principles','figures');await page.locator('.principle-guide').waitFor();check(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Mobile principles overflow '+id);heights[id]=await page.evaluate(()=>document.documentElement.scrollHeight);await go(id,'lab','core');await page.locator('[data-main-observation]').waitFor();check(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Mobile lab overflow '+id);}
  await go('opamp','principles','figures');await page.locator('.principle-guide').waitFor();await page.getByRole('group',{name:'读图区域'}).getByRole('button',{name:'关键波形',exact:true}).click();await page.locator('.guide-key-waveform').scrollIntoViewIfNeeded();await page.screenshot({path:artifacts+'/principles-mobile.png'});await page.getByRole('button',{name:'打开课程导航',exact:true}).click();await page.keyboard.press('Escape');check(await page.getByRole('button',{name:'打开课程导航',exact:true}).getAttribute('aria-expanded')==='false','Mobile navigation did not close');return{chapters:15,viewport:'390x844',principleHeights:heights};`);
+ await step('Technical reading, temporary formula results and lab order',`
+ await page.setViewportSize({width:1360,height:870});
+ await go('folded','principles','concepts');
+ await page.locator('.principle-links').getByRole('link',{name:/公式与模型/}).click();
+ const search=page.getByRole('textbox',{name:'搜索本章公式和概念'});
+ await search.waitFor();
+ const openTopics=()=>page.locator('.theory-model-topic[open] summary').allTextContents();
+ const before=await openTopics();
+ await search.fill('I_F');
+ await page.locator('.theory-model-topic[open] .katex').first().waitFor();
+ check((await openTopics()).some(t=>t.includes('电流预算')),'Missing folded current formula');
+ await page.getByRole('button',{name:'清除搜索'}).click();
+ check(JSON.stringify(await openTopics())===JSON.stringify(before),'Search changed saved topics');
+ await page.locator('.experiment-preview a').click();
+ await page.locator('#lesson-content[data-course-page="core"] .lab-check summary').click();
+ await page.getByRole('link',{name:'回看公式与模型'}).click();
+ await search.waitFor();
+ await page.setViewportSize({width:390,height:844});
+ await go('intro','principles','derivation');
+ await page.locator('.derivation-equations .katex math').first().waitFor({state:'attached'});
+ check(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Mobile derivation overflow');
+ await go('sram','lab','overview');
+ const first=await page.locator('.course-directory a').first().getAttribute('href');
+ const next=page.locator('.course-page-arrows a[aria-label^="下一子页"]');
+ check(first==='#sram/lab/operations'&&first===await next.getAttribute('href'),'Directory order differs from arrows');
+ await next.click();
+ await page.locator('#lesson-content[data-course-page="operations"]').waitFor();
+ check(await next.getAttribute('href')==='#sram/lab/core','Expected 6T experiment next');
+ check(await page.locator('.course-subpage-picker option:checked').getAttribute('value')==='operations','Picker out of sync');
+ return {symbol:'I_F',firstLab:first};`);
+ await step('All model and derivation formulas at phone width',`
+ await page.setViewportSize({width:390,height:844});
+ const counts={model:0,derivation:0};
+ for(const id of ${JSON.stringify(lessonIds)})for(const topic of ['model','derivation']){
+  await go(id,'principles',topic);
+  const panels=page.locator('.reading-topic');
+  await panels.first().waitFor();
+  await panels.evaluateAll(items=>items.forEach(d=>{if(!d.open)d.querySelector('summary').click();}));
+  await page.waitForFunction(topic=>Array.from(document.querySelectorAll('.reading-topic')).every(d=>
+   d.open&&d.querySelector(topic==='model'?'.model-explanation':'.derivation-equations .katex math')),topic);
+  await page.evaluate(()=>document.fonts.ready);
+  const layout=await page.locator('.reading-topic .formula').evaluateAll(formulas=>({
+   count:formulas.length,rendered:formulas.every(f=>f.querySelector('math')&&!f.querySelector('.katex-error')),
+   overflow:document.documentElement.scrollWidth>innerWidth+1||
+    Array.from(document.querySelectorAll('.formula .katex-display')).some(d=>d.scrollWidth>d.clientWidth+2)
+  }));
+  check(layout.rendered&&!layout.overflow,'Formula rendering or overflow in '+id+'/'+topic);
+  counts[topic]+=layout.count;
+ }
+ return counts;`);
  await step('Course storage isolation, migration and quota warning',`
  await page.setViewportSize({width:1440,height:900});
  await go('intro','principles','concepts');

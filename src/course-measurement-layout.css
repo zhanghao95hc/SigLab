@@ -1,0 +1,143 @@
+/* Scoped to the course. The Result Browser embeds the same FFT and timing controls. */
+.panel.course-measurements {
+  container: measurements / inline-size;
+  padding: clamp(14px, 2vw, 24px);
+  overflow-wrap: anywhere;
+}
+.course-measurements .measure-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.course-measurements .measure-heading h3 {
+  font-size: 18px;
+  line-height: 1.45;
+  margin: 0;
+  scroll-margin-top: 124px;
+}
+.course-measurements .measure-heading span {
+  color: var(--accent);
+  font-size: 13px;
+}
+.course-measurements .measure-context,
+.course-measurements .validation-empty {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.course-measurements .course-validation {
+  padding-bottom: 20px;
+  margin-bottom: 22px;
+}
+.course-measurements .validation-setup .course-measure-grid {
+  grid-template-columns: minmax(0,1.45fr) minmax(0,1fr) auto;
+  align-items: end;
+}
+.course-measurements .validation-setup .primary { min-height: 38px; }
+.course-measurements .validation-guide {
+  display: grid;
+  grid-template-columns: max-content minmax(0,1fr);
+  gap: 6px 16px;
+  margin: 14px 0;
+  padding: 12px 16px;
+  background: var(--soft);
+  border-left: 2px solid var(--line);
+  line-height: 1.65;
+}
+.course-measurements .validation-guide dt { color: var(--muted); }
+.course-measurements .validation-guide dd { margin: 0; }
+.course-measurements .validation-guide dd:nth-of-type(2) { color: var(--trace-secondary); }
+.course-measurements .course-validation-summary {
+  padding: 10px 14px;
+  gap: 8px 14px;
+}
+.course-measurements .course-validation-summary span { flex: 1 1 260px; }
+.course-measurements .validation-filter {
+  display: flex;
+  align-items: center;
+  margin: 10px 0;
+  gap: 6px;
+}
+.course-measurements .course-validation-table { font-size: 13px; min-width: 0; }
+.course-measurements .course-validation-table td:first-child { width: 30%; min-width: 0; }
+.course-measurements .course-validation-table small {
+  font-size: 12px;
+  white-space: normal;
+}
+.course-measurements .course-validation-table td:nth-child(3) strong { font-size: 15px; }
+.course-measurements .course-validation-table td:nth-child(4) { white-space: nowrap; }
+.course-measurements .validation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.course-measurements .validation-actions button { padding: 7px 10px; }
+.course-measurements .validation-record { margin-top: 14px; }
+.course-measurements .validation-record pre { max-width: 100%; }
+.course-measurements .measure-editors { grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)); }
+.course-measurements .course-reference { margin: 10px 0; gap: 5px 12px; }
+.course-measurements .course-window,
+.course-measurements .course-fft {
+  padding: 11px 14px;
+  margin: 14px 0;
+  border: 1px solid var(--line);
+}
+.course-measurements .course-fft > summary { cursor: pointer; color: var(--accent); }
+.course-measurements .course-fft .course-spectrum { border: 0; margin-top: 0; }
+.course-measurements .course-measure-readout { margin: 14px 0; }
+.course-measurements .course-measure-readout > div { background: var(--soft); }
+.course-measurements .course-measure-readout span { color: var(--muted); }
+.course-measurements .measure-exports { margin: 12px 0; }
+.course-measurements .wb-timing-grid :is(input,select) { min-width: 0; width: 100%; }
+@container measurements (max-width: 770px) {
+  .course-measurements .course-validation-table-wrap {
+    max-height: 75vh;
+    overflow-x: visible;
+  }
+  .course-measurements .course-validation-table,
+  .course-measurements .course-validation-table tbody { display: block; }
+  .course-measurements .course-validation-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .course-measurements .course-validation-table tr {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 10px;
+    padding: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .course-measurements .course-validation-table td,
+  .course-measurements .course-validation-table td:first-child {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .course-measurements .course-validation-table td:is(:first-child,:nth-child(2),:last-child) { grid-column: 1 / -1; }
+  .course-measurements .course-validation-table td[data-field]::before {
+    content: attr(data-field);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .course-measurements .course-validation-table td:nth-child(4) { font-weight: 600; }
+}
+@container measurements (max-width: 580px) {
+  .course-measurements .validation-setup .course-measure-grid,
+  .course-measurements .measure-editors {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .course-measurements .validation-setup .course-measure-grid > *,
+  .course-measurements .measure-editors label:first-child,
+  .course-measurements .measure-editors label:nth-child(4) { grid-column: 1 / -1; }
+  .course-measurements .validation-guide { padding: 10px; gap: 8px 10px; font-size: 13px; }
+  .course-measurements .course-measure-readout { grid-template-columns: minmax(0,1fr); }
+  .course-measurements .course-measure-readout > div { padding: 9px 12px; }
+  .course-measurements .course-measure-readout strong { font-size: 15px; margin-top: 2px; }
+}

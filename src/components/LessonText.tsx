@@ -1,6 +1,6 @@
 import { useSessionState } from '../useSessionState';
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Check, Circle, Lightbulb, Trophy } from 'lucide-react';
+import { ArrowUpRight, Check, Circle, Lightbulb, Trophy } from 'lucide-react';
 import type { LessonId, Params } from '../models';
 import { challenge } from '../models';
 import { lessons } from '../content';
@@ -11,8 +11,9 @@ import { sramChallenge } from '../sram';
 import { digitalChallenge } from '../digital';
 import { sameParams } from '../explorations';
 import { lessonIntroductions } from '../lessonIntroductions';
-import { RetainedDetails } from './RetainedDetails';
-const Formula = lazy(() => import('./Formula'));
+import { lessonTechnicalGuide } from '../lessonTechnicalGuide';
+import { ExperimentPreview } from './ExperimentPreview';
+const ModelReader = lazy(() => import('./ModelReader'));
 const DeepDerivation = lazy(() => import('./DeepDerivation').then(m => ({ default: m.DeepDerivation })));
 const SelfTest = lazy(() => import('./DeepDerivation').then(m => ({ default: m.SelfTest })));
 const FoldedPerformanceGuide=lazy(()=>import('./FoldedPerformanceGuide'));
@@ -21,20 +22,19 @@ const SramVariationGuide = lazy(() => import('./SramVariationGuide'));
 const PrincipleWalkthrough = lazy(() => import('./PrincipleWalkthrough').then(m => ({ default: m.PrincipleWalkthrough })));
 export function Theory({ lesson, page, params, onExperiment }: { lesson: LessonId; page:string; params: Params; onExperiment: (page?:string) => void }) {
   const intro=lessonIntroductions[lesson];
-  return <article className="panel lesson-article theory-article">
-    {page==='concepts'&&<section className="lesson-primer" aria-label="本章概念导读">
-      <h3>它是什么？</h3><p>{intro.what}</p>
-      <h3>为什么要学它？</h3><p>{intro.why}</p>
-      <h3>它如何工作？</h3><p>{intro.process}</p>
-      <div className="primer-example"><strong>用一个例子理解</strong><p>{intro.example}</p></div>
-      <div className="theory-handoff"><h3>动手前想一想</h3><p>{intro.experiment}</p><button onClick={()=>onExperiment()}>进入交互实验<ArrowRight size={16}/></button></div>
-    </section>}
+  const guide=lessonTechnicalGuide[lesson];
+  return <article className={'panel lesson-article theory-article topic-'+page}>
+    {page==='concepts'&&<div className="reading-columns">
+      <section className="lesson-primer" aria-label="本章概念导读">
+        <h2>{guide.question}</h2><p className="primer-answer">{guide.reason}</p>
+        <h3>基本原理</h3><p>{intro.what}</p><p>{intro.process}</p>
+        <h3>设计时为什么要关注它</h3><p>{intro.why}</p>
+        <div className="primer-example"><strong>举个例子</strong><p>{intro.example}</p></div>
+      </section>
+      <ExperimentPreview lesson={lesson}/>
+    </div>}
     {page==='figures'&&<Suspense fallback={<p className="muted">正在加载电路与波形图解…</p>}><PrincipleWalkthrough lesson={lesson}/></Suspense>}
-    {page==='model'&&<>
-      <p className="article-intro">{lessons[lesson].goal}</p>
-      {lessons[lesson].theory.map((t, i) => <RetainedDetails stateKey={"model:"+t.title} initialOpen={i===0} className="theory-model-topic" key={t.title}><summary>{String(i+1).padStart(2,'0')} · {t.title}</summary><section><h3>{t.title}</h3><p>{t.text}</p>{t.formula && <Suspense fallback={<p className="muted">正在排版公式…</p>}><Formula expression={t.formula}/></Suspense>}</section></RetainedDetails>)}
-      <div className="notice"><strong>本章模型与适用条件</strong><p>{lessons[lesson].assumptions}</p></div>
-    </>}
+    {page==='model'&&<Suspense fallback={<p role="status">正在排版公式…</p>}><ModelReader lesson={lesson}/></Suspense>}
     {page==='performance-guide'&&<Suspense fallback={<p>正在加载全差分性能指标…</p>}><FoldedPerformanceGuide params={params} onExperiment={onExperiment}/></Suspense>}
     {page==='atlas'&&<Suspense fallback={<p>正在加载 ADC 架构图谱…</p>}><AdcArchitectureGuide/></Suspense>}
     {page==='variation-guide'&&<Suspense fallback={<p>正在加载 SRAM 变异原理…</p>}><SramVariationGuide/></Suspense>}

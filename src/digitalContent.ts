@@ -29,11 +29,11 @@ export const digitalLesson:LessonContent={
     {title:'锁存器和触发器',text:'锁存器在有效电平透明，触发器在有效边沿采样。传输门加反相器可构成静态锁存；两级相反相位锁存可组成主从触发器。Q 在边沿后仍需 clock-to-Q 延迟。本页预算用给定的标准单元时间常数，没有实现 MOS 触发器或提取其 setup/hold。'},
     {title:'setup 与 hold 必须同时满足',text:'设偏斜 s=捕获时钟到达−发射时钟到达，正值表示捕获更晚。setup 使用最大路径延迟与下一捕获沿，hold 使用最小路径延迟与同次捕获沿。本页分别扣除 0.05 ns 不确定度，固定 tCQmax=0.15、tCQmin=0.06、tsetup=0.12、thold=0.08 ns。',formula:String.raw`T+s\ge t_{CQ,max}+t_{pd}+t_{setup}+u,\qquad t_{CQ,min}+t_{cd}\ge s+t_{hold}+u`},
     {title:'亚稳态与跨时钟域',text:'违反采样窗口可能使寄存器进入亚稳态，结果与恢复时间不能由普通布尔模型确定。两级同步器给单比特电平更多恢复时间，降低传播风险但不保证概率为零；窄脉冲需要握手或脉冲展宽，多位一致性通常使用握手或异步 FIFO。不能给每位各放两级就保证同一字同时到达。'},
-    {title:'SAR 控制与缓存协议',text:'控制器保存已判定位，先设置试探码并等待 DAC 建立，再采比较器。完成后结果寄存器保持稳定，向 SRAM 发出地址、数据和写使能。页面用 SAMPLE、SETTLE、COMPARE、DONE、STORE 分拍说明顺序，固定 ready=1；比较器是理想判据，未与模拟求解器或 SRAM 联合仿真。'},
+    {title:'SAR 控制与缓存协议',text:'控制器保存已判定位，先设置试探码并等待 DAC 建立，再采比较器。完成后结果寄存器保持稳定，向 SRAM 发出地址、数据和写使能。“SAR 数字控制”中先采样，每位用 SETTLE、COMPARE 两拍，最后依次进入 DONE 和 STORE。8 位转换从 SAMPLE 到 STORE 共 19 拍，不计 IDLE。“架构资源与约束”采用每位一拍的简化假设，两处的时钟预算不同。此处固定 ready = 1，比较器采用理想判据。'},
     {title:'验证从功能走向时序与物理',text:'先验证真值表与状态迁移，再用带延迟波形、断言和 STA 检查接口，关键单元用 SPICE 测量。进一步需标准单元表征、PVT/负载/输入斜率扫描、CDC/RDC 检查、综合与布局布线、寄生提取、IR drop 和 DRC/LVS。本教程不把单门 LEVEL 1 实验当作这些流程的替代。'},
   ],
   assumptions:'RC 模型：Kn=200、Kp=100 μA/V²，|VTH|=0.4 V，L=1 μm。MOS SPICE 额外 λ=0.02 V⁻¹，串联内部节点 5 fF；没有 PDK、体效应、真实寄生或噪声。逻辑、时序预算、SAR 状态机与门级 SPICE 相互独立。',
-  challenge:'在阶跃 RC 与给定寄存器路径预算下同时满足速度、外接负载功耗、setup 和 hold 约束，再用 SPICE 对照门延迟。挑战达标只表示教学预算达标。',
+  challenge:'要求阶跃 RC 最坏门延迟 ≤ 0.25 ns，外接负载功耗 ≤ 30 μW，setup 裕量 ≥ 0.10 ns，hold 裕量 ≥ 0.05 ns。达标后到“数字门管级 SPICE”对照两种边沿的传播延迟。',
   hint:'先降低 CL 或适当增宽以改善门延迟。降低频率有利于 setup 和功耗，无法改变 hold；正偏斜有利于 setup，却会减小 hold 裕量。',
   references:[
     {title:'CMOS VLSI Design · 4th / E158',author:'Neil Weste / David Harris',chapter:'静态 CMOS、逻辑努力、功耗、组合与时序电路；按主题阅读',url:'https://pages.hmc.edu/harris/class/e158/'},
@@ -46,9 +46,19 @@ export const digitalDeepLesson:DeepLesson={
   scope:'阶跃等效 RC、CL 动态功耗与固定标准单元时序预算；不包含真实触发器表征。',
   experiment:'固定其他参数扫描 CL，比较延迟与动态功耗。再扫描 skew：setup 与 hold 向相反方向变化。载入扫描点后单独运行门级 SPICE。',
   topics:[
-    {title:'从充放电方程得到延迟',steps:['以导通网络替换成等效电阻，输出仅保留 CL。','下降响应为 VDD·exp(−t/RC)，上升响应为 VDD·(1−exp(−t/RC))。','在 VDD/2 处解 t；用 10%/90% 的两时刻之差求边沿。'],equation:'tp=ln(2)RC；tr/f=ln(9)RC',example:'默认反相器 Rn=Rp≈1.786 kΩ、CL=50 fF，阶跃 tp≈0.0619 ns。',boundary:'忽略输入斜率、非线性电阻、内部电荷与尺寸寄生；真实 SPICE 延迟另测。'},
-    {title:'从电源电荷区分能量和功率',steps:['完整充电从电源取走 Q=C·VDD。','电源供能 VDD·Q，电容最终储能为其一半。','用每秒 0→1 次数 αf 乘单次供能。'],equation:'Esource=CVDD²；Estored=CVDD²/2；P=αCVDD²/T',example:'50 fF、1.8 V 的一次完整充电为 0.162 pJ；α=0.25、T=2 ns → 20.25 μW。',boundary:'SPICE 的 0～10 ns 总电源积分包含有限边沿短路与内部节点，且固定只激励一次脉冲；不随活动率和预算时钟周期重放。'},
-    {title:'把最早和最晚到达分开',steps:['上一拍数据最晚到达为 tCQmax+tpd，必须早于下一捕获沿的 setup 截止。','本拍新数据最早到达为 tCQmin+tcd，必须晚于同次捕获沿的 hold 截止。','分别扣除不确定度；减慢时钟只改变第一条约束。'],equation:'Ssetup=T+s−u−tCQmax−tpd−tsetup；Shold=tCQmin+tcd−s−u−thold',example:'默认 setup 裕量 0.68 ns、hold 裕量 0.13 ns。s 增至 0.2 ns 后分别变成 0.88、−0.07 ns。',boundary:'单条同频单周期路径，不含多周期、锁存器借时或实际时钟树；负裕量表示约束违例，不确定具体错误码或亚稳概率。'},
+    {title:'从充放电方程得到延迟',steps:['以导通网络替换成等效电阻，输出仅保留 CL。','下降响应为 VDD·exp(−t/RC)，上升响应为 VDD·(1−exp(−t/RC))。','在 VDD/2 处解 t；用 10%/90% 的两时刻之差求边沿。'],equation: [
+      String.raw`t_p=\ln(2)\,RC`,
+      String.raw`t_{r/f}=\ln(9)\,RC\quad(10\%\leftrightarrow90\%)`,
+    ],example:'默认反相器 Rn=Rp≈1.786 kΩ、CL=50 fF，阶跃 tp≈0.0619 ns。',boundary:'忽略输入斜率、非线性电阻、内部电荷与尺寸寄生；真实 SPICE 延迟另测。'},
+    {title:'从电源电荷区分能量和功率',steps:['完整充电从电源取走 Q=C·VDD。','电源供能 VDD·Q，电容最终储能为其一半。','用每秒 0→1 次数 αf 乘单次供能。'],equation: [
+      String.raw`E_{\mathrm{source}}=C V_{\mathrm{DD}}^2`,
+      String.raw`E_{\mathrm{stored}}=\frac{1}{2}C V_{\mathrm{DD}}^2`,
+      String.raw`P=\frac{\alpha C V_{\mathrm{DD}}^2}{T}`,
+    ],example:'50 fF、1.8 V 的一次完整充电为 0.162 pJ；α=0.25、T=2 ns → 20.25 μW。',boundary:'SPICE 的 0～10 ns 总电源积分包含有限边沿短路与内部节点，且固定只激励一次脉冲；不随活动率和预算时钟周期重放。'},
+    {title:'把最早和最晚到达分开',steps:['上一拍数据最晚到达为 tCQmax+tpd，必须早于下一捕获沿的 setup 截止。','本拍新数据最早到达为 tCQmin+tcd，必须晚于同次捕获沿的 hold 截止。','分别扣除不确定度；减慢时钟只改变第一条约束。'],equation: [
+      String.raw`S_{\mathrm{setup}}=T+s-u-t_{\mathrm{CQ,max}}-t_{\mathrm{pd}}-t_{\mathrm{setup}}`,
+      String.raw`S_{\mathrm{hold}}=t_{\mathrm{CQ,min}}+t_{\mathrm{cd}}-s-u-t_{\mathrm{hold}}`,
+    ],example:'默认 setup 裕量 0.68 ns、hold 裕量 0.13 ns。s 增至 0.2 ns 后分别变成 0.88、−0.07 ns。',boundary:'单条同频单周期路径，不含多周期、锁存器借时或实际时钟树；负裕量表示约束违例，不确定具体错误码或亚稳概率。'},
   ],
   questions:[['降低频率能否修复 hold？','不能。hold 与同次时钟沿和最短路径有关，需增加最短路径延迟或调整偏斜等。'],['增宽门后负载功耗没变，是否说明面积没有功耗代价？','本页 CL 固定，未随尺寸增加栅和扩散寄生；必须把前级和内部节点的电荷成本补上。'],['两级同步器能否保证 8 位 ADC 数据一致？','不能直接逐位同步多位总线；应在数据稳定期间握手，或用正确实现的异步 FIFO。']],
 };

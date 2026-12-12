@@ -73,7 +73,7 @@ function DigitalCore({params:p,setParam,onParams,compare,clearCompare}:DigitalLa
 }
 function DigitalTiming({p}:{p:Params}){
  const m=digitalModel(p);
- return <section className="panel digital-panel" id="digital-timing" tabIndex={-1}><ExplorationDock/><h2>寄存器路径 · setup 与 hold</h2><p>发射 DFF → 组合逻辑 → 捕获 DFF。s=捕获−发射时钟到达时间；正偏斜使 setup 更宽松、hold 更严格。右侧最大/最小路径延迟独立于「电路与波形实验」中的单门估算。</p>
+ return <section className="panel digital-panel" id="digital-timing" tabIndex={-1}><ExplorationDock/><h2>寄存器路径 · setup 与 hold</h2><p>发射 DFF → 组合逻辑 → 捕获 DFF。s=捕获−发射时钟到达时间；正偏斜使 setup 更宽松、hold 更严格。右侧最大/最小路径延迟独立于「CMOS 逻辑与延迟」中的单门估算。</p>
       <TimingDiagram p={p}/><div className="metrics digital-metrics"><div><span>setup 裕量</span><strong className={m.setup<0?'error-message':'success'}>{m.setup.toFixed(3)} ns</strong></div><div><span>hold 裕量</span><strong className={m.hold<0?'error-message':'success'}>{m.hold.toFixed(3)} ns</strong></div><div><span>当前 / setup 限制频率</span><strong>{m.frequency.toFixed(0)} / {m.fmax===null?'无约束':m.fmax.toFixed(0)}</strong><small>MHz · 还须 hold 非负</small></div></div>
       <p role="status" className={m.setup<0||m.hold<0?'notice':'success-line'}>{m.setup<0?'setup 违例；':''}{m.hold<0?'hold 违例；降低频率不能修复。':''}{m.setup>=0&&m.hold>=0?'两项时序预算通过。':''}</p><p className="plot-note">固定 tCQmax/min=0.15/0.06 ns、setup/hold=0.12/0.08 ns，每项不确定度 0.05 ns。图中是最早/最晚到达边界，不是触发器晶体管波形，也不预测违例后的错误码。</p>
     </section>;

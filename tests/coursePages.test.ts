@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { courseHref, coursePages, courseTabs, readCourseLocation } from '../src/coursePages.ts';
+import { courseHref, courseLearningPaths, coursePages, courseTabs, readCourseLocation } from '../src/coursePages.ts';
 import { lessonIds } from '../src/courseSchema.ts';
 import { validateScrollPositions } from '../src/readingState.ts';
+
+test('lab navigation follows each declared learning path before optional extensions',()=>{
+  for (const lesson of lessonIds) {
+    const pages=coursePages(lesson,'lab');
+    const {basic,validation}=courseLearningPaths[lesson];
+    const path=['overview',...basic,...validation];
+    assert.deepEqual(pages.slice(0,path.length).map(p=>p.id),path,lesson);
+    assert.ok(pages.slice(path.length).every(p=>p.tier==='extension'));
+    assert.equal(pages.find(p=>p.id==='core')?.controls,true);
+  }
+});
 
 test('Every course subpage has a unique URL that restores the same tab and page', () => {
   const links = new Set<string>();

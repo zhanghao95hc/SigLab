@@ -1,6 +1,6 @@
 import { defaultMosNumerics, validateMosNumerics } from './mosNumerics';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Microchip, ArrowRight, BookOpen, Check, ChevronRight, Menu, NotebookPen, PanelLeftClose, Waves } from 'lucide-react';
+import { Microchip, BookOpen, Check, ChevronRight, Menu, NotebookPen, PanelLeftClose, Waves } from 'lucide-react';
 import { defaults, validateParams } from './models';
 import type { LessonId, Params } from './models';
 import { lessons } from './content';
@@ -23,6 +23,8 @@ import { stopRestoringReadingPosition, useReadingPosition } from './useReadingPo
 import { courseHref, coursePages, courseTabs as tabs, readCourseLocation,learningTierLabels } from './coursePages';
 import type { CourseTab } from './coursePages';
 import './course-pages.css';
+import './course-reading.css';
+import { lessonTechnicalGuide } from './lessonTechnicalGuide';
 import { courseVersion } from './buildInfo';
 import { captureCourseExperimentSnapshot,restoreCourseExperimentSnapshot } from './courseExperimentSnapshot';
 const ids = lessonIds;
@@ -63,6 +65,15 @@ export default function CourseApp() {
   const explorationAxis = explorations[lesson].find(s => s.id === explorationSession?.id)?.axis;
   const activeExploration = explorations[lesson].find(s => s.id === explorationSession?.id);
   useEffect(() => { const fn = () => setRoute(readCourseLocation(location.hash)); window.addEventListener('hashchange',fn); return () => window.removeEventListener('hashchange',fn); }, []);
+  useEffect(() => {
+    const nav = navigationRef.current?.querySelector('nav');
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !active || !nav.clientHeight) return;
+    // Scroll only the sidebar. The lesson body has its own saved reading position.
+    const bounds=nav.getBoundingClientRect(), row=active.getBoundingClientRect();
+    if (row.bottom>bounds.bottom) nav.scrollTop+=row.bottom-bounds.bottom;
+    else if (row.top<bounds.top) nav.scrollTop-=bounds.top-row.top;
+  }, [lesson, mobileNav]);
   useEffect(() => {
     if(firstPage.current){firstPage.current=false;return;}
     pageHeading.current?.focus({preventScroll:true});
@@ -177,6 +188,7 @@ export default function CourseApp() {
     setRecords(v => [r, ...v].slice(0, 100)); setToast('已保存这次发现与 A/B 参数，实验参考 A 保留。');
   }
   const close = () => setDialog(null);
+  const guide = lessonTechnicalGuide[lesson];
   return <SessionScope scope={lesson}><div className="app-shell">
     {mobileNav && <div className="navigation-scrim" aria-hidden="true" onClick={() => setMobileNav(false)}/>}
     <aside id="course-navigation" ref={navigationRef} className={`sidebar ${mobileNav ? 'mobile-open' : ''}`}><a className="brand" href="#intro" onClick={() => navigate('intro')}><Microchip size={35} strokeWidth={1.5}/><span><strong>Signal Lab</strong><small>信号实验室</small></span></a><button className="mobile-nav-close icon-button" aria-label="收起导航" onClick={() => setMobileNav(false)}><PanelLeftClose size={20}/></button>
@@ -184,8 +196,7 @@ export default function CourseApp() {
       <div className="sidebar-bottom"><a className="nav-item" href="#workbench"><Microchip size={22} strokeWidth={1.5}/>电路工作台<ChevronRight size={16}/></a><div className="learning-progress"><span>挑战进度</span><strong>{completed.length} / {ids.length} 单元</strong></div><progress className="course-progress" aria-label="课程完成进度" value={completed.length} max={ids.length}/><button className="nav-item" onClick={() => { setDialog('records'); setMobileNav(false); }}><NotebookPen size={22} strokeWidth={1.5}/>我的笔记<ChevronRight size={16}/></button></div>
     </aside>
     <div className="main-shell"><header className="topbar"><div className="breadcrumb"><button className="mobile-menu icon-button" aria-label="打开课程导航" aria-expanded={mobileNav} aria-controls="course-navigation" onClick={() => setMobileNav(true)}><Menu size={21}/></button><span>{content.group}</span><span className="slash">/</span><span>单元 {content.number}</span></div><button onClick={() => { setDialog('records'); setMobileNav(false); }}><NotebookPen size={16}/>实验记录{records.length > 0 && <span className="record-count">{records.length}</span>}</button></header>
-      <main><div className="lesson-heading"><h1>{content.title}</h1><p>{content.subtitle}</p></div>
-        <div className="signal-chain" aria-label="数据采集信号链">{['模拟前端', '采样保持', '比较器', 'SAR 控制', lesson === 'sram' ? 'SRAM 缓存' : '数字输出'].map((name, i) => <div className="chain-stage" key={name}><span className={(lesson === 'digital' ? i >= 3 : lesson === 'sram' ? i === 4 : lesson === 'sar' || lesson === 'delta' || lesson === 'architectures' ? i >= 1 : lesson === 'sampling' ? i === 1 : lesson === 'comparator' ? i === 2 : lesson === 'dac' ? i === 3 : i === 0) ? 'active' : ''}>{name}</span>{i < 4 && <ArrowRight size={17} strokeWidth={1.3}/>}</div>)}</div>
+      <main className="course-main"><div className="lesson-heading"><h1>{content.title}</h1><p>{content.subtitle}</p></div>
         <div className="lesson-tabs" role="tablist" aria-label="学习内容">{tabs.map(({ id, title }, i) => <button role="tab" id={`tab-${id}`} key={id} aria-selected={tab === id} aria-controls="lesson-content" tabIndex={tab === id ? 0 : -1} onKeyDown={e => {
           let next: CourseTab | undefined;
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length].id;
@@ -195,11 +206,16 @@ export default function CourseApp() {
         }} className={tab === id ? 'active' : ''} onClick={() => focusTab(id)}>{title}</button>)}</div>
         {pages.length>1&&<CourseSubnav route={route} pages={pages} queue={tab==='lab'?spiceConnection.queue:undefined} onPage={id=>navigate(lesson,tab,id)}/>}
         <div id="lesson-content" role="tabpanel" aria-labelledby={'tab-'+tab} tabIndex={0} data-course-page={page}>
-          <header className="course-page-heading">
-            <p>{tabs.find(t=>t.id===tab)?.title} / {String(pages.indexOf(currentPage)+1).padStart(2,'0')}{tab==='lab'&&page!=='overview'&&<a className="course-directory-back" href={courseHref(lesson,'lab')}>返回实验路线</a>}</p>
-            <h2 ref={pageHeading} tabIndex={-1}>{currentPage.title}</h2><p>{currentPage.description}</p>
-            {currentPage.tier&&<div className="course-learning-context"><span>{learningTierLabels[currentPage.tier]} · 约 {currentPage.minutes} 分钟</span><span>前置 · {currentPage.prerequisite}</span><button onClick={saveRecord}>保存当前完整实验</button></div>}
-          </header>
+          <h2 className="course-sr-heading" ref={pageHeading} tabIndex={-1}>{currentPage.title}</h2>
+          {tab==='lab'&&page!=='overview'&&<header className="experiment-heading">
+            <div><strong>{currentPage.tier&&learningTierLabels[currentPage.tier]} · 约 {currentPage.minutes} 分钟</strong>
+              <p>{guide.lab===page?guide.question:currentPage.description}</p>
+            </div>
+            <button onClick={saveRecord}>保存当前完整实验</button>
+            {guide.lab===page&&<details className="lab-check"><summary>{guide.model} · 核对示例</summary>
+              <p>从本章默认参数开始。{guide.check} <a href={courseHref(lesson,'principles','model')}>回看公式与模型</a></p>
+            </details>}
+          </header>}
           <ExplorationContext.Provider value={activeExploration&&tab==='lab'?{
             title:activeExploration.title,a:explorationParams(lesson,activeExploration,'a'),b:explorationParams(lesson,activeExploration,'b'),
             current:params,onParams:applyParams,onBack:()=>navigate(lesson,'lab','explore'),
