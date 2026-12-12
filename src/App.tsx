@@ -49,6 +49,7 @@ export default function CourseApp() {
   const observation = useRef<{lesson:LessonId;page:string;spec:Exploration}|null>(null);
   const [route,setRoute] = useState(() => readCourseLocation(location.hash)), [allParams, setAllParams] = useState(initialParams);
   const {lesson,tab,page}=route, pages=coursePages(lesson,tab), currentPage=pages.find(p=>p.id===page)!;
+  const reading=tab==='principles'&&page!=='concepts';
   const pageHeading=useRef<HTMLHeadingElement>(null), firstPage=useRef(true);
   const [legacyOpamp] = useState(() => readStored<number>('opamp-model-version', 1) !== 2);
   const [answers, setAnswers] = useState<Record<string, number | null>>(() => readStored('answers', {}, v => { if (!v || typeof v !== 'object') return {}; return Object.fromEntries(Object.entries(v).filter(([k, n]) => ids.includes(k as LessonId) && (k !== 'opamp' || !legacyOpamp) && Number.isInteger(n) && Number(n) >= 0 && Number(n) < 3)); }));
@@ -235,8 +236,8 @@ export default function CourseApp() {
         </div>
       </header>
       <main className="course-main">
-        <div className={'lesson-heading'+(tab==='lab'&&page!=='overview'?' compact':'')}>
-          <div><h1>{content.title}</h1><p>{content.subtitle}</p></div>
+        <div className={'lesson-heading'+(reading?' compact study-heading':tab==='lab'&&page!=='overview'?' compact':'')}>
+          <div><h1>{content.title}</h1>{!reading&&<p>{content.subtitle}</p>}</div>
           <LessonSignal lesson={lesson}/>
         </div>
         <div className="lesson-tabs" role="tablist" aria-label="学习内容">{tabs.map(({ id, title }, i) => { const Icon=tabIcons[id];return <button role="tab" id={`tab-${id}`} key={id} aria-selected={tab === id} aria-controls="lesson-content" tabIndex={tab === id ? 0 : -1} onKeyDown={e => {

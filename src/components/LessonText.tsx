@@ -7,6 +7,7 @@ import { lessons } from '../content';
 import { isExtraLesson } from '../courseSchema';
 import { extraChallenge } from '../extraModels';
 import { cmfbLectureUrl } from '../cmfb';
+import { RetainedDetails } from './RetainedDetails';
 import { sramChallenge } from '../sram';
 import { digitalChallenge } from '../digital';
 import { sameParams } from '../explorations';
@@ -26,10 +27,11 @@ export function Theory({ lesson, page, params, onExperiment }: { lesson: LessonI
   return <article className={'panel lesson-article theory-article topic-'+page}>
     {page==='concepts'&&<div className="reading-columns">
       <section className="lesson-primer" aria-label="本章概念导读">
-        <h2>{guide.question}</h2><p className="primer-answer">{guide.reason}</p>
-        <h3>基本原理</h3><p>{intro.what}</p><p>{intro.process}</p>
-        <h3>设计时为什么要关注它</h3><p>{intro.why}</p>
-        <div className="primer-example"><strong>举个例子</strong><p>{intro.example}</p></div>
+        <h2>{guide.question}</h2>
+        <p>{intro.what}</p><p>{intro.process}</p>
+        <p className="primer-answer">{guide.reason}</p>
+        <h3>设计取舍</h3><p>{intro.why}</p>
+        <RetainedDetails className="primer-example" stateKey="intro-example"><summary>看一个例子</summary><p>{intro.example}</p></RetainedDetails>
       </section>
       <ExperimentPreview lesson={lesson}/>
     </div>}

@@ -1,6 +1,7 @@
 import type { LessonId } from '../models';
 import { deepLessons } from '../deepContent';
 import { lessonIntroductions } from '../lessonIntroductions';
+import { modelFocus } from '../modelFocus';
 import { ExperimentPreview } from './ExperimentPreview';
 import { RetainedDetails } from './RetainedDetails';
 import { lazy, Suspense } from 'react';
@@ -8,10 +9,11 @@ const Formula=lazy(()=>import('./Formula'));
 export function SelfTest({ lesson }: { lesson: LessonId }) {
   return <div className="reading-columns">
     <div>
-      <h2>先预测，再核对</h2>
-      <p>先说明你的判断和依据，再展开参考答案。</p>
+      <h2>{modelFocus[lesson].predict}</h2>
+      <details className="check-prediction"><summary>核对答案</summary><p>{modelFocus[lesson].answer}</p></details>
+      <h3>再想一步</h3>
       {deepLessons[lesson].questions.map(([q,a],i)=><details className="deep-question" key={q}><summary>{i+1}. {q}</summary><p>{a}</p></details>)}
-      <div className="primer-example"><strong>换一个条件再想想</strong><p>{lessonIntroductions[lesson].experiment}</p></div>
+      <div className="primer-example"><strong>实验思考</strong><p>{lessonIntroductions[lesson].experiment}</p></div>
     </div>
     <ExperimentPreview lesson={lesson}/>
   </div>;

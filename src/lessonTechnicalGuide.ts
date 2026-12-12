@@ -55,7 +55,7 @@ export const lessonTechnicalGuide: Record<LessonId, TechnicalGuide> = {
     reason: '输入平衡时，每只输入管分到一半尾电流。每支上拉电流扣除这一部分，才是流入折叠支路的电流。',
     model: '折叠共源共栅直流估算',
     lab: 'core',
-    check: '每支上拉电流固定为 100 μA。把尾电流从 100 调至 120 μA，检查折叠支路电流是否从 50 降至 40 μA。',
+    check: '每侧上拉电流为 100 μA。尾电流从 100 增至 120 μA，单侧折叠电流就从 50 μA 降到 100 − 120 ÷ 2 = 40 μA。',
   },
   opamp: {
     question: '增大 Miller 补偿电容，稳定性和带宽如何取舍？',

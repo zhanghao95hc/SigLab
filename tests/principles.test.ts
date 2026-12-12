@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { principleGuides } from '../src/principleGuides.ts';
+import { defaultStepFigure, principleGuides } from '../src/principleGuides.ts';
 import { buildPrincipleExample, principleStairs, principleValueAt } from '../src/principleExamples.ts';
 import { lessonIds } from '../src/courseSchema.ts';
 import { validateParams } from '../src/models.ts';
@@ -29,6 +29,8 @@ for (const lesson of lessonIds) test(`${lesson}: all guide plots and markers hav
     }
     guide.steps.forEach((step, i) => {
       validateParams(lesson, { ...example.params, ...step.patch });
+      const selected = defaultStepFigure(guide, example, i);
+      assert.ok(example.figures.some(v => v.id === selected), `${lesson}/${guide.id} step ${i + 1}: missing default figure ${selected}`);
       for (const [id, mark] of Object.entries({ ...step.marks, ...example.stepMarks?.[i] })) {
         const figure = example.figures.find(v => v.id === id);
         assert.ok(figure, `${lesson}/${guide.id} step ${i + 1}: missing figure ${id}`);
@@ -38,6 +40,27 @@ for (const lesson of lessonIds) test(`${lesson}: all guide plots and markers hav
     const pristine = buildPrincipleExample(lesson, guide.id).params;
     example.params[Object.keys(example.params)[0]] += .01;
     assert.deepEqual(buildPrincipleExample(lesson, guide.id).params, pristine);
+  }
+});
+
+test('Guide steps show the plot discussed, including shared markers and unmarked spectra', () => {
+  const cases: [LessonId, string, number, string][] = [
+    ['intro', 'rc', 4, 'error'],
+    ['device', 'regions', 4, 'iv'],
+    ['folded', 'cmfb-design', 4, 'loop'],
+    ['noise', 'noise-distortion', 4, 'harmonics'],
+    ['sampling', 'hold', 5, 'alias'],
+    ['sampling', 'charge', 2, 'phases'],
+    ['dac', 'weights', 4, 'dnl'],
+    ['sar', 'search', 4, 'residual'],
+    ['delta', 'loop', 5, 'spectrum'],
+    ['sram', 'read', 3, 'bitlines'],
+    ['sram', 'write', 5, 'controls'],
+  ];
+  for (const [lesson, id, number, expected] of cases) {
+    const guide = principleGuides[lesson].find(g => g.id === id)!;
+    const example = buildPrincipleExample(lesson, id);
+    assert.equal(defaultStepFigure(guide, example, number - 1), expected, `${lesson}/${id} step ${number}`);
   }
 });
 

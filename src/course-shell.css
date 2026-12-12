@@ -94,6 +94,9 @@
 .lesson-heading.compact h1 {font-size:clamp(25px,2vw,34px);}
 .lesson-heading.compact p {font-size:14px;margin-top:5px;}
 .compact .lesson-signal {width:41%;}
+.course-main .lesson-heading.compact.study-heading {min-height:66px;padding:12px 0;}
+.lesson-heading.study-heading .lesson-signal {max-width:340px;top:0;height:100%;}
+.lesson-heading.study-heading h1 {font-size:clamp(21px,2vw,29px);}
 .main-shell .lesson-tabs {height:48px;padding-top:0;margin:0;gap:clamp(8px,1.25vw,22px);border-bottom-color:var(--line);align-items:stretch;}
 .main-shell .lesson-tabs button {
   display:inline-flex;align-items:center;justify-content:center;gap:11px;

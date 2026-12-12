@@ -84,11 +84,42 @@ try{
  check(await next.getAttribute('href')==='#sram/lab/core','Expected 6T experiment next');
  check(await page.locator('.course-subpage-picker option:checked').getAttribute('value')==='operations','Picker out of sync');
  return {symbol:'I_F',firstLab:first};`);
+ await step('Reading path, optional topics and self-check',`
+ await page.setViewportSize({width:625,height:889});
+ await go('folded','principles','model');
+ await page.locator('.model-focus .katex').first().waitFor();
+ check(await page.locator('.principle-links a:visible').count()===4,'Missing reading steps');
+ check(await page.locator('.theory-model-topic').count()===4,'Too many initial topics');
+ const search=page.getByRole('textbox',{name:'搜索本章公式和概念'});
+ await search.fill('VBPC');
+ check((await page.locator('.theory-model-topic[open] summary').allTextContents()).some(t=>t.includes('源位移')),'Hidden topic not found');
+ await search.press('Escape');
+ check(await page.locator('.theory-model-topic').count()===4,'Search did not restore main path');
+ const picker=page.getByRole('combobox',{name:'进阶选读'});
+ await picker.selectOption('performance-guide');
+ await page.locator('[data-course-page="performance-guide"]').waitFor();
+ await page.locator('.course-continuation a[href="#folded/principles/model"]').click();
+ await page.locator('[data-course-page="model"] .course-continuation a[href="#folded/principles/self-test"]').click();
+ const reveal=page.locator('.check-prediction');
+ await reveal.waitFor();
+ check(!await reveal.locator('p').isVisible(),'Self-test answer visible too early');
+ await reveal.locator('summary').click();
+ check(await reveal.locator('p').isVisible(),'Missing self-test answer');
+ await page.locator('.course-continuation a').last().click();
+ await page.locator('[data-course-page="overview"] .course-directory').waitFor();
+ return {readingSteps:4,initialTopics:4,optionalSearch:'VBPC'};`);
  await step('All model and derivation formulas at phone width',`
  await page.setViewportSize({width:390,height:844});
- const counts={model:0,derivation:0};
+ const counts={model:0,derivation:0,focus:0};
  for(const id of ${JSON.stringify(lessonIds)})for(const topic of ['model','derivation']){
   await go(id,'principles',topic);
+  if(topic==='model'){
+   await page.locator('.model-focus .katex math').first().waitFor({state:'attached'});
+   counts.focus++;
+   const more=page.locator('.other-topics');
+   if(!await more.evaluate(d=>d.open))await more.locator('summary').click();
+   await more.locator('.reading-topic').first().waitFor();
+  }
   const panels=page.locator('.reading-topic');
   await panels.first().waitFor();
   await panels.evaluateAll(items=>items.forEach(d=>{if(!d.open)d.querySelector('summary').click();}));

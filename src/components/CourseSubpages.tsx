@@ -16,15 +16,28 @@ const pageNumber = (index:number)=>String(index+1).padStart(2,'0');
 export function CourseSubnav({route,pages,queue,onPage}:{route:CourseLocation;pages:CoursePage[];queue?:SpiceQueue;onPage:(id:string)=>void}){
  const index=pages.findIndex(p=>p.id===route.page);
  const link=(p:CoursePage)=>courseHref(route.lesson,route.tab,p.id);
- const lab=route.tab==='lab';
+ if(route.tab==='principles'){
+  const current=pages[index];
+  return <nav className="course-subnav principles-nav" aria-label="本章原理子页">
+   <div className="principle-links">
+    {pages.filter(p=>!p.optional).map((p,i)=><a key={p.id} href={link(p)} aria-label={p.title} aria-current={current===p?'page':undefined}>
+     <b>{pageNumber(i)}</b><span className="long-name">{p.title}</span><span className="short-name">{p.shortTitle}</span>
+    </a>)}
+   </div>
+   <select className="optional-picker" aria-label="进阶选读" value={current.optional?current.id:''} onChange={e=>onPage(e.target.value)}>
+    <option disabled value="">选读</option>
+    {pages.filter(p=>p.optional).map(p=><option key={p.id} value={p.id}>{p.title}</option>)}
+   </select>
+  </nav>;
+ }
  const option=(p:CoursePage)=><option key={p.id} value={p.id}>{pageNumber(pages.indexOf(p))} · {p.title}</option>;
- const overview=lab&&route.page==='overview';
- return <nav className={'course-subnav '+(lab?'lab-nav':'principles-nav')+(overview?' route-index':'')} aria-label={lab?'本章实验子页':'本章原理子页'}>
+ const overview=route.page==='overview';
+ return <nav className={'course-subnav lab-nav'+(overview?' route-index':'')} aria-label="本章实验子页">
   {overview&&<h2><Route size={22}/>实验路线</h2>}
-  {!lab&&<div className="principle-links">{pages.map((p,i)=><a key={p.id} href={link(p)} aria-current={route.page===p.id?'page':undefined}><span>{pageNumber(i)}</span>{p.title}</a>)}</div>}
-  {lab&&route.page!=='overview'&&<a className="course-directory-back" href={courseHref(route.lesson,'lab')}><ListTree size={17}/>实验路线</a>}
+  {!overview&&<a className="course-directory-back" href={courseHref(route.lesson,'lab')}><ListTree size={17}/>实验路线</a>}
   <label className="course-subpage-picker"><select aria-label="选择本章子页" value={route.page} onChange={e=>onPage(e.target.value)}>
-   {lab?<>{overview?<option value="overview">跳转到实验…</option>:option(pages[0])}{tiers.map(tier=><optgroup key={tier} label={learningTierLabels[tier]}>{pages.filter(p=>p.tier===tier).map(option)}</optgroup>)}</>:pages.map(option)}
+   {overview?<option value="overview">跳转到实验…</option>:option(pages[0])}
+   {tiers.map(tier=><optgroup key={tier} label={learningTierLabels[tier]}>{pages.filter(p=>p.tier===tier).map(option)}</optgroup>)}
   </select></label>
   <div className="course-page-arrows">
    {index>0&&<a href={link(pages[index-1])} aria-label={'上一子页 · '+pages[index-1].title}><ArrowLeft size={16}/></a>}
@@ -60,10 +73,12 @@ export function LabDirectory({route,pages}:{route:CourseLocation;pages:CoursePag
 
 export function CourseContinuation({route,pages}:{route:CourseLocation;pages:CoursePage[]}){
  const index=pages.findIndex(p=>p.id===route.page);
- const previous=pages[index-1],next=pages[index+1];
  if(route.tab==='lab'&&route.page==='overview')return null;
+ const optional=pages[index].optional;
+ const previous=optional?pages.find(p=>p.id==='model'):pages[index-1];
+ const next=optional?pages.find(p=>p.id==='self-test'):pages[index+1]?.optional?undefined:pages[index+1];
  return <nav className="course-continuation" aria-label="相邻子页">
-  {previous&&<a href={courseHref(route.lesson,route.tab,previous.id)}><ArrowLeft size={15}/><span>上一页<strong>{previous.title}</strong></span></a>}
+  {previous&&<a href={courseHref(route.lesson,route.tab,previous.id)}><ArrowLeft size={15}/><span>{optional?'返回主线':'上一页'}<strong>{previous.title}</strong></span></a>}
   {next&&<a href={courseHref(route.lesson,route.tab,next.id)}><span>{next.tier&&next.tier!==pages[index].tier?learningTierLabels[next.tier]:'下一页'}<strong>{next.title}</strong></span><ArrowRight size={15}/></a>}
   {!next&&route.tab==='principles'&&<a href={courseHref(route.lesson,'lab')}><span>开始动手<strong>进入交互实验</strong></span><ArrowRight size={15}/></a>}
   {!next&&route.tab==='lab'&&<a href={courseHref(route.lesson,'challenge')}><span>检查学习成果<strong>进入设计挑战</strong></span><ArrowRight size={15}/></a>}

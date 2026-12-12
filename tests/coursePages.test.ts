@@ -4,6 +4,16 @@ import { courseHref, courseLearningPaths, coursePages, courseTabs, readCourseLoc
 import { lessonIds } from '../src/courseSchema.ts';
 import { validateScrollPositions } from '../src/readingState.ts';
 
+test('each chapter has the same four reading steps and retains its optional material',()=>{
+  const extras:Record<string,string>={folded:'performance-guide',sram:'variation-guide',architectures:'atlas'};
+  for(const lesson of lessonIds){
+    const pages=coursePages(lesson,'principles');
+    assert.deepEqual(pages.filter(p=>!p.optional).map(p=>p.id),['concepts','figures','model','self-test'],lesson);
+    assert.deepEqual(pages.filter(p=>!p.optional).map(p=>p.shortTitle),['概念','图解','公式','自测'],lesson);
+    assert.deepEqual(pages.slice(4).map(p=>p.id),['derivation',extras[lesson]].filter(Boolean),lesson);
+  }
+});
+
 test('lab navigation follows each declared learning path before optional extensions',()=>{
   for (const lesson of lessonIds) {
     const pages=coursePages(lesson,'lab');

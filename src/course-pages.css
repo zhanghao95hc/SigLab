@@ -1,4 +1,4 @@
-/* The page order is the same in the toolbar, directory and footer. */
+/* The four reading steps stay in view, including on small screens. */
 .course-main .lesson-tabs + #lesson-content {margin-top:18px;}
 .course-sr-heading {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 .course-subnav {
@@ -10,9 +10,13 @@
   min-width:0;width:min(400px,100%);min-height:35px;padding:5px 8px;
   color:var(--text);background:var(--surface);border:1px solid #445471;border-radius:var(--radius);font-size:14px;
 }
-.principle-links {display:flex;gap:4px;align-items:center;}
+.course-subnav.principles-nav {container:reading-nav / inline-size;flex-wrap:nowrap;gap:6px;}
+.principle-links {display:flex;gap:4px;align-items:center;flex:1;}
 .principle-links a {display:flex;align-items:center;gap:7px;padding:8px 12px;color:var(--muted);text-decoration:none;font-size:14px;line-height:1.4;border-radius:7px;}
-.principle-links span {font:12px Consolas,monospace;}
+.principle-links b {font:12px Consolas,monospace;}
+.principle-links .short-name {display:none;}
+.optional-picker {min-height:36px;width:72px;padding:4px 7px;color:var(--muted);background:var(--workbench);font-size:14px;border:1px solid var(--line);border-radius:7px;cursor:pointer;}
+.optional-picker:has(option:checked:not(:disabled)) {width:auto;color:#d2c7ff;background:var(--brand-soft);}
 .principle-links a[aria-current] {background:var(--brand-soft);color:#d2c7ff;font-weight:600;}
 .principle-links a:hover {color:var(--text);background:var(--canvas);}
 .course-page-arrows {display:flex;align-items:center;gap:7px;margin-left:auto;flex:none;color:var(--muted);font:12px Consolas,monospace;}
@@ -95,11 +99,22 @@
 .course-continuation a strong {display:block;font-size:13px;color:var(--text);overflow-wrap:anywhere}
 #lesson-content [data-main-observation],#lesson-content #digital-timing {scroll-margin-top:116px}
 
-@media(min-width:1120px) {
- .principles-nav .course-subpage-picker,.principles-nav .course-page-arrows {display:none;}
+@container reading-nav (max-width:780px){
+ .principle-links a {padding-inline:8px;gap:5px;}
+}
+@container reading-nav (max-width:620px){
+ .principle-links {justify-content:space-around;gap:2px;}
+ .principle-links a {padding:9px 6px;justify-content:center;flex:1;white-space:nowrap;}
+ .principle-links b {display:none;}
+}
+@container reading-nav (max-width:510px){
+ .principle-links .long-name {display:none;}
+ .principle-links .short-name {display:inline;}
+ .optional-picker {padding-inline:4px;font-size:13px;width:60px;}
+ .optional-picker:has(option:checked:not(:disabled)) {max-width:38%;}
+ .principle-links a {padding-inline:4px;}
 }
 @media(max-width:1119px) {
- .principle-links {display:none;}
  .course-directory section {grid-template-columns:29% minmax(0,1fr);}
  .course-directory ol {padding:0 10px;}
  .course-directory a {column-gap:10px;grid-template-columns:33px minmax(0,1fr) auto auto;padding:12px 6px;}

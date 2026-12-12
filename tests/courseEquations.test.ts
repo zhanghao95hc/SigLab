@@ -5,6 +5,7 @@ import { lessons } from '../src/content.ts';
 import { lessonIds } from '../src/courseSchema.ts';
 import { deepLessons } from '../src/deepContent.ts';
 import { formulaParts, normalizeSymbol } from '../src/courseMath.ts';
+import { modelFocus } from '../src/modelFocus.ts';
 
 function verifyMath(expression: string, topic: string) {
   assert.ok(expression.trim().length > 0, topic);
@@ -17,6 +18,7 @@ function verifyMath(expression: string, topic: string) {
 
 test('all course models and individual derivation equations render in strict KaTeX', () => {
   for (const lesson of lessonIds) {
+    for(const part of formulaParts(modelFocus[lesson].equation))verifyMath(part,lesson);
     for (const item of lessons[lesson].theory) {
       if (item.formula !== undefined) {
         verifyMath(item.formula, item.title);
@@ -31,6 +33,17 @@ test('all course models and individual derivation equations render in strict KaT
         verifyMath(expression, title);
       }
     }
+  }
+});
+
+test('reading steps and optional sections cover each original topic exactly once',()=>{
+  for(const lesson of lessonIds){
+    const {core,further,meaning,predict,answer}=modelFocus[lesson];
+    assert.ok(core.length>=2 && core.length<=4,lesson);
+    assert.ok(further.length && further.every(([title,list])=>title.trim() && list.length),lesson);
+    const indices=[...core,...further.flatMap(([,list])=>list)].sort((a,b)=>a-b);
+    assert.deepEqual(indices,lessons[lesson].theory.map((_,i)=>i),lesson);
+    assert.ok(meaning.trim() && predict.endsWith('？') && answer.trim(),lesson);
   }
 });
 

@@ -7,7 +7,7 @@ export const courseTabs = [
 ] as const;
 export type CourseTab = typeof courseTabs[number]['id'];
 export type LearningTier='basic'|'validation'|'extension';
-export type CoursePage = { id:string; title:string; description:string; controls?:boolean; tier?:LearningTier; prerequisite?:string; expected?:string; minutes?:number };
+export type CoursePage = { id:string; title:string; description:string; controls?:boolean; tier?:LearningTier; prerequisite?:string; expected?:string; minutes?:number; optional?:boolean; shortTitle?:string };
 export type CourseLocation = { lesson:LessonId; tab:CourseTab; page:string };
 const page = (id:string,title:string,description:string,controls?:boolean):CoursePage => ({id,title,description,controls});
 const concepts=page('concepts','概念导读','先弄清这一章研究什么，以及它在信号链中的作用。');
@@ -117,7 +117,13 @@ function withLearningPath(lesson:LessonId,p:CoursePage):CoursePage {
  return {...p,tier,prerequisite:tier==='basic'?path.prerequisite:'先完成本章基础路线，并保留一组基准结果。',expected:p.description,minutes:tier==='basic'?10:tier==='validation'?15:20};
 }
 export function coursePages(lesson:LessonId,tab:CourseTab):CoursePage[]{
- if(tab==='principles'){const topic=principles[lesson];return [concepts,figures,model,...(topic?[topic]:[]),derivation,selfTest];}
+ if(tab==='principles'){
+  const topic=principles[lesson];
+  return [
+   {...concepts,shortTitle:'概念'},{...figures,shortTitle:'图解'},{...model,shortTitle:'公式'},{...selfTest,shortTitle:'自测'},
+   {...derivation,optional:true},...(topic?[{...topic,optional:true}]:[]),
+  ];
+ }
  if(tab==='lab'){
   const core=page('core',...coreLessons[lesson],true);
   const available=[core,explore,...(specialLabs[lesson]??[]),page('measurements','一键验收与测量','按预设条件核对目标，查看测量窗口与误差来源。'),scan,method,acquisition];
