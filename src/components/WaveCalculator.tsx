@@ -1,7 +1,7 @@
 import { ScMeasurementRoles } from './ScMeasurementRoles';
 import { measureScIntegrator } from '../schematicExamples';
 import { timingEdges } from '../workbenchTiming';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Calculator, Crosshair, Play, Save, Trash2 } from 'lucide-react';
 import { calculatorExamples, type CalculatorExample } from '../calculatorExamples';
 import { gradeCalculation } from '../batchCalculations';
@@ -40,6 +40,16 @@ export function WaveCalculator(p:Props){
  const [windowMode,setWindowMode]=useState<'all'|'ab'|'saved'>(draft.window?'saved':'all');
  const [preview,setPreview]=useState<CalcResult|null>(null),[notice,setNotice]=useState(''),[selection,setSelection]=useState('');
  const editor=useRef<HTMLInputElement>(null),plot=useRef<HTMLDivElement>(null);
+ const pendingCaret=useRef<number|null>(null);
+ // Restore the caret as soon as React commits the insertion. A later animation
+ // frame could steal focus after the user has moved to the measurement name.
+ useLayoutEffect(()=>{
+  const caret=pendingCaret.current;
+  if(caret===null)return;
+  pendingCaret.current=null;
+  editor.current?.focus();
+  editor.current?.setSelectionRange(caret,caret);
+ },[draft]);
  useEffect(()=>{
   if(!p.requestedDraft||p.requestedDraft.resultAt!==result?.at)return;
   setDraft({...newDraft(p.requestedDraft.analysis),...p.requestedDraft});setPreview(null);setWindowMode('all');setNotice('已从选中的网络新建表达式。');
@@ -57,8 +67,9 @@ export function WaveCalculator(p:Props){
   const input=editor.current;if(!input)return;
   const start=input.selectionStart??draft.formula.length,end=input.selectionEnd??start;
   const part=space?' '+token+' ':token;
+  pendingCaret.current=start+part.length;
   setDraft(d=>({...d,formula:d.formula.slice(0,start)+part+d.formula.slice(end)}));
-  setNotice('');(input.ownerDocument.defaultView??window).requestAnimationFrame(()=>{input.focus();input.setSelectionRange(start+part.length,start+part.length);});
+  setNotice('');
  }
  function show(value:CalcResult,scroll:boolean){
   setPreview(value);if(value.window)p.onLocate(value.window);

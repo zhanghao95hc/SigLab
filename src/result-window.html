@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Signal Lab · 结果浏览器</title>
+  <link rel="icon" href="/src/assets/signal.svg" />
+  <style>
+    body { margin: 0; background: #0c1120; color: #dce6fa; font: 15px/1.7 system-ui, sans-serif; }
+    #result-loading { margin: 32px; }
+  </style>
+</head>
+<body class="result-browser-document">
+  <p id="result-loading" role="status">正在连接电路工作台…</p>
+  <script>
+    if (window.opener) {
+      window.opener.postMessage('siglab-results-ready', location.origin);
+    } else {
+      document.getElementById('result-loading').textContent = '无法连接原工作台。请回到原理图，在“布局”中选择“内嵌工作区”查看波形。';
+    }
+  </script>
+</body>
+</html>

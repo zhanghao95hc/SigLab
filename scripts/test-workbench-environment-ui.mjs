@@ -176,6 +176,7 @@ try{
  check(await panel.getByLabel('计算器表达式',{exact:true}).inputValue()==='V(OUT) / V(IN)','Graph-pick insertion failed');
  await panel.getByLabel('计算器测量').selectOption('bandwidth');
  await panel.getByLabel('计算器名称').fill('已保存的 RC 比值');
+ check(await panel.getByLabel('计算器表达式',{exact:true}).inputValue()==='V(OUT) / V(IN)','Formula insertion stole focus from the measurement name');
  await panel.getByRole('button',{name:'保存表达式',exact:true}).click();
  await panel.getByRole('button',{name:/已保存的 RC 比值.*带宽/}).waitFor();
  await page.reload();await view('计算器');const again=panel.getByRole('button',{name:/已保存的 RC 比值.*带宽/});await again.click();

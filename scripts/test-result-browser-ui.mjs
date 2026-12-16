@@ -151,6 +151,56 @@ try{
  await view('Plot 波形');const reopened=await resultPage();await reopened.getByRole('region',{name:'结果浏览器',exact:true}).waitFor();await reopened.locator('[data-result-run="'+qa.firstRunId+'"]').click();await rbTool('计算器');await reopened.locator('[data-calculation]').filter({hasText:'QA 独立差分 RMS'}).waitFor();check(!qa.pageErrors.length,qa.pageErrors.join(';'));check(!qa.consoleErrors.length,qa.consoleErrors.join(';'));
  await reopened.screenshot({path:artifacts+'/result-restored.png'});return{parentRefreshCleanedPopup:true,noAutomaticRerun:true,savedCalculationRestored:true,pageErrors:qa.pageErrors,consoleErrors:qa.consoleErrors};
  `);
+ await step('An inaccessible popup cannot interrupt TRAN or leave a stale waveform',`
+ const previous=await resultPage(),closed=previous.waitForEvent('close');
+ await previous.getByRole('button',{name:'关闭结果浏览器',exact:true}).click();await closed;
+ await tab('分析');await parent.getByLabel('启用 AC',{exact:true}).uncheck();await parent.getByLabel('启用 TRAN',{exact:true}).check();
+ await parent.getByLabel('TRAN duration',{exact:true}).fill('500u');
+ await parent.evaluate(()=>{
+  window.__resultBrowserOriginalOpen=window.open;
+  window.__popupAttempts=0;
+  window.open=()=>{
+   window.__popupAttempts++;
+   return {closed:false,close(){this.closed=true;},focus(){},get document(){throw new DOMException('Popup document unavailable','SecurityError');}};
+  };
+ });
+ const posts=qa.posts,response=parent.waitForResponse(r=>r.url().endsWith('/api/schematic')&&r.request().method()==='POST',{timeout:10000});
+ await parent.getByRole('button',{name:'运行启用分析',exact:true}).click();
+ const reply=await response;check(reply.ok(),'Popup error interrupted the solver');
+ const result=await reply.json();
+ check(result.engine==='ngspice'&&result.analysis.kind==='tran'&&result.originalPoints>1000&&result.originalPoints!==qa.first.originalPoints,'Missing fresh TRAN data');
+ const inline=parent.locator('.wb-result-inline:visible');
+ await inline.locator('.rb-notice[role=status]').waitFor();
+ await inline.locator('.rb-context').getByText('TRAN · '+result.originalPoints+' 原始点',{exact:false}).waitFor();
+ await inline.locator('.wb-wave-plot:visible [data-wave-trace]').first().waitFor();
+ const attempts=await parent.evaluate(()=>{
+  window.open=window.__resultBrowserOriginalOpen;delete window.__resultBrowserOriginalOpen;
+  const count=window.__popupAttempts;delete window.__popupAttempts;return count;
+ });
+ check(attempts===1,'One run attempted to open '+attempts+' popups');
+ qa.fallbackRun=await inline.locator('[data-result-run][aria-pressed=true]').getAttribute('data-result-run');
+ check(qa.fallbackRun&&qa.fallbackRun!==qa.firstRunId&&qa.posts===posts+1,'Fallback did not show a single new run');
+ return {points:result.originalPoints,runId:qa.fallbackRun,attempts};
+ `);
+ await step('A popup reload restores TRAN and losing its document moves the same waveform inline',`
+ const posts=qa.posts,inline=parent.locator('.wb-result-inline:visible'),opened=parent.waitForEvent('popup');
+ await inline.getByRole('button',{name:'独立窗口',exact:true}).click();
+ const child=await opened,trace=child.locator('.wb-wave-plot:visible [data-wave-trace]').first();
+ await trace.waitFor();
+ const url=new URL(child.url());
+ check(url.protocol==='http:'&&url.origin===new URL(parent.url()).origin,'Expected a same-origin HTTP result page, got '+url.href);
+ check(!await inline.count(),'Retry duplicated the waveform in the parent');
+ await child.reload();await trace.waitFor();
+ check(await child.locator('[data-result-run][aria-pressed=true]').getAttribute('data-result-run')===qa.fallbackRun,'Popup reload switched runs');
+ // Simulate a host replacing the child body after window.open has succeeded.
+ await child.evaluate(()=>{document.body.replaceWith(document.createElement('body'));});
+ await inline.locator('.rb-notice[role=status]').waitFor();
+ await inline.locator('.wb-wave-plot:visible [data-wave-trace]').first().waitFor();
+ check(await inline.locator('[data-result-run][aria-pressed=true]').getAttribute('data-result-run')===qa.fallbackRun,'Lost popup switched runs');
+ check(posts===qa.posts,'Moving the result triggered another solve');
+ check(!qa.pageErrors.length,qa.pageErrors.join(';'));check(!qa.consoleErrors.length,qa.consoleErrors.join(';'));
+ return {runId:qa.fallbackRun,reusedResult:true,reloadRestored:true,popupPath:url.pathname};
+ `);
  console.log('RESULT BROWSER UI PASS '+report.steps.length+' scenarios; '+artifacts);
 }catch(error){
  report.failure=String(error?.stack||error);console.error(error);process.exitCode=1;

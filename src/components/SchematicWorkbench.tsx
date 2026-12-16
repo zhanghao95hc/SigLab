@@ -136,7 +136,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
   if(next==='plot'||next==='calculator'){
    setResultView(next);setVisited(v=>({...v,[next]:true}));
    resultWindow.open(resultSettings.placement==='inline');
-   if(resultSettings.placement==='inline')setPane(next);
+   if(resultSettings.placement==='inline'||resultWindow.mode==='embedded')setPane(next);
    return;
   }
   if(next!==pane)requestAnimationFrame(()=>document.querySelector('.sch-app')?.scrollIntoView({block:'start',behavior:'instant'}));
@@ -810,7 +810,6 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  function zoom(factor: number) { setView(previous => zoomView(previous, factor)); }
  async function runCalculatorExample(id:CalculatorExample){
   if(busy||!savedHistory.loaded||frame)return;
-  prepareResults('calculator');
   const {graph:exampleGraph,setup}=calculatorExample(id);
   loadPoint(exampleGraph,setup);setSpecSnapshotId(null);setResult(null);setMessage('已载入计算器实例 · '+calculatorExamples[id].title);
   await simulate(exampleGraph,setup,calculatorExamples[id].title,'calculator');
@@ -852,7 +851,7 @@ export default function SchematicWorkbench({courseLink}:{courseLink:string}) {
  const stressCell = graph.devices.find(device => device.id === weakWriteCell && device.cell === 'sl_sram_6t');
  const weakWrite = stressCell?.instanceValues?.['MAL.w'] === weakWriteWidth && stressCell.instanceValues['MAR.w'] === weakWriteWidth;
  const customAccessWidths = !weakWrite && (stressCell?.instanceValues?.['MAL.w'] !== undefined || stressCell?.instanceValues?.['MAR.w'] !== undefined);
- return <div className={`sch-app ${focused?'is-focused':''}`} onClickCapture={e=>{const target=e.target as Element;if(target.closest?.('.result-browser-shell'))return;const button=target.closest?.('button');if(button&&!button.disabled&&button.getAttribute('role')!=='tab'&&/^(?:[▶\s]*运行|载入并运行|补跑|继续批次|追加所选条件)/.test(button.textContent?.trim()??''))prepareResults();}} data-hierarchy={!!frame} data-pane={pane} data-files-open={showFiles} data-layout-open={showLayout} onKeyDown={e => {
+ return <div className={`sch-app ${focused?'is-focused':''}`} data-hierarchy={!!frame} data-pane={pane} data-files-open={showFiles} data-layout-open={showLayout} onKeyDown={e => {
   if (e.key === 'Escape' && rightDrag.current) { e.preventDefault(); rightDrag.current.cancelled = true; setZoomBox(null); return; }
   if (e.key === 'Escape') {
    clearNetHighlight();

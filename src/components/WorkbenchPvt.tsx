@@ -24,7 +24,7 @@ import { newPhysicalSampleSet,suggestedPhysicalMapping } from '../physicalSample
 import type { PhysicalSampleSet } from '../physicalSamples';
 import { PhysicalSamplesEditor } from './PhysicalSamplesEditor';
 import { PhysicalJointResults } from './PhysicalJointResults';
-type Props={presets:ExperimentSetup[];graph:Schematic;setup:ExperimentSetup;cells:WorkbenchCell[];cellId?:string;parallelism:number;managed:ReturnType<typeof useWorkbenchBatches>;selected:string;onSelect:(v:string)=>void};
+type Props={onPrepareRun?:()=>void;presets:ExperimentSetup[];graph:Schematic;setup:ExperimentSetup;cells:WorkbenchCell[];cellId?:string;parallelism:number;managed:ReturnType<typeof useWorkbenchBatches>;selected:string;onSelect:(v:string)=>void};
 type Artifact=WorkbenchRun & {netlist?:string};
 const kindNames=Object.keys(pvtMetrics) as PvtKind[];
 const states={stopped:'已停止',interrupted:'待恢复',waiting:'等待',running:'求解中',done:'完成',invalid:'不可测',failed:'求解失败'};
@@ -101,7 +101,7 @@ function Evidence({run,test,row,model,close,metric:metricId}:{run:Artifact;test:
  </section>;
 }
 
-export default function WorkbenchPvt({graph,setup,cells,presets,cellId,parallelism,managed,selected,onSelect}:Props){
+export default function WorkbenchPvt({onPrepareRun,graph,setup,cells,presets,cellId,parallelism,managed,selected,onSelect}:Props){
  const [draft,setDraft]=useSessionState('@pvt-draft-'+(cellId??'legacy'),draftExample);
  const [analysisIndex,setAnalysisIndex]=useState(0),[outputIndex,setOutputIndex]=useState(0);
  const [source,setSource]=useState(0),[kind,setKind]=useState<PvtKind>('gain'),[error,setError]=useState(''),[pending,setPending]=useState(false);
@@ -181,12 +181,12 @@ export default function WorkbenchPvt({graph,setup,cells,presets,cellId,paralleli
   <button onClick={sharedExample}>载入共享物理样本 · 折叠运放三指标</button>
   <p>{conditions} 个条件 × {draft.benches.length} 个测试台{draft.sampling?' × '+draft.sampling.count+' 个样本':''} = <strong>{count} 次求解</strong> · 并行 {parallelism} · 每批上限 {maxJobs}</p>
   {!valid&&<p role="alert">电压和温度请分别输入互异数值，以逗号或空格分隔。电压范围 0–100 V，温度 −55 至 150 °C。</p>}
-  <button className="sch-run" disabled={pending||!valid||!count||fixtures>pvtMaxJobs||count>maxJobs||!!draft.sampling&&(!Number.isInteger(draft.sampling.count)||draft.sampling.count<2||draft.sampling.count>1000||!Number.isInteger(draft.sampling.seed)||draft.sampling.seed<0||draft.sampling.seed>0xffffffff)} onClick={()=>void action(async()=>{const b=await managed.startPvt({...draft,voltages,temperatures},parallelism);onSelect(b.id);})}>运行 PVT 矩阵</button>
+  <button className="sch-run" disabled={pending||!valid||!count||fixtures>pvtMaxJobs||count>maxJobs||!!draft.sampling&&(!Number.isInteger(draft.sampling.count)||draft.sampling.count<2||draft.sampling.count>1000||!Number.isInteger(draft.sampling.seed)||draft.sampling.seed<0||draft.sampling.seed>0xffffffff)} onClick={()=>void action(async()=>{onPrepareRun?.();const b=await managed.startPvt({...draft,voltages,temperatures},parallelism);onSelect(b.id);})}>运行 PVT 矩阵</button>
   {error&&<p role="alert">{error}</p>}
   {batch&&<section className="pvt-results"><h4>按条件对比</h4><label>归档矩阵<select value={batch.id} onChange={e=>onSelect(e.target.value)}>{batches.map(b=><option key={b.id} value={b.id}>{b.name} · {new Date(b.at).toLocaleString()}</option>)}</select></label>
-   <WorkbenchBatchActions batch={batch} disabled={pending} failed={batch.failed} unfinished={batch.unfinished} onStop={()=>void action(()=>managed.stop(batch.id))} onRetry={mode=>void action(()=>managed.retryPvt(batch.id,mode,parallelism))}/>
+   <WorkbenchBatchActions batch={batch} disabled={pending} failed={batch.failed} unfinished={batch.unfinished} onStop={()=>void action(()=>managed.stop(batch.id))} onRetry={mode=>void action(()=>{onPrepareRun?.();return managed.retryPvt(batch.id,mode,parallelism);})}/>
    <p>{batch.report.modelVersion} · 已获得有效指标 {batch.report.rows.filter(r=>r.state==='done').length}/{batch.total} 项。{batch.report.sampling?'样本编号、种子和参数随原始运行归档。':'各测试台按有效点独立选取最差条件。'}</p>
-   {batch.report.sampling?<><PhysicalJointResults key={batch.id} report={batch.report} inspect={(r,m)=>void inspect(r,m)}/><PvtMismatchResults key={batch.id} report={batch.report} canAppend={!pending&&!batch.unfinished&&batch.state!=='running'&&batch.state!=='stopping'} append={targets=>managed.appendPvt(batch.id,targets,parallelism)} read={id=>managed.run(batch.id,id)} primary={(run,row,close)=><Evidence run={run} test={batch.report.tests[row.bench]} model={batch.report.modelVersion} row={row} close={close}/>}/>
+   {batch.report.sampling?<><PhysicalJointResults key={batch.id} report={batch.report} inspect={(r,m)=>void inspect(r,m)}/><PvtMismatchResults key={batch.id} report={batch.report} canAppend={!pending&&!batch.unfinished&&batch.state!=='running'&&batch.state!=='stopping'} append={targets=>{onPrepareRun?.();return managed.appendPvt(batch.id,targets,parallelism);}} read={id=>managed.run(batch.id,id)} primary={(run,row,close)=><Evidence run={run} test={batch.report.tests[row.bench]} model={batch.report.modelVersion} row={row} close={close}/>}/>
    {batch.report.physicalSamples&&<div ref={evidence}>{reading&&<p role="status">正在读取该物理样本…</p>}{replay?.batchId===batch.id&&<Evidence key={replay.run.id} metric={replay.metric} run={replay.run} test={batch.report.tests[replay.row.bench]} model={batch.report.modelVersion} row={replay.row} close={()=>setReplay(null)}/>}</div>}</>:<>
    {batch.report.tests.map((test,i)=>test.calculations?.length?<BatchCalculationResults key={batch.id+'/'+i} title={test.name+' · 表达式验收'} definitions={test.calculations} points={d=>batch.report.rows.filter(r=>r.bench===i).map(r=>{const c=batch.report.conditions[r.condition];return {verdict:expressionVerdict(test.calculations??[],r.calculations),label:c.corner+' · '+c.voltage+' V · '+c.temperature+' °C',runId:r.runId,metric:r.calculations?.find(m=>m.id===d.id),state:states[r.state]};})} hasRun={id=>batch.runIds.includes(id)} read={id=>managed.run(batch.id,id)}/>:null)}
    <MatrixResults report={batch.report} inspect={r=>void inspect(r)}/>
