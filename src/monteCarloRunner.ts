@@ -1,3 +1,4 @@
+import { attemptEvidence } from './attemptEvidence.ts';
 import { validateSimulationProvenance, type SimulationProvenance } from './simulationProvenance.ts';
 import { measureCalculations } from './batchCalculations.ts';
 import { compileSchematic } from './schematic.ts';
@@ -48,7 +49,7 @@ export async function solveMonteSample(plan:MontePlan,prior:MonteSample,options:
    const error=String(e instanceof Error?e.message:e).slice(0,512),raw=String((e as {log?:string})?.log||error),log=options.keepLog(raw);
    sample.jobs.push({analysis:analysis.kind,state:'failed',error,log,truncated:log.length<raw.length,runId:base.id});
    const provenance=(e as {provenance?:unknown})?.provenance;
-   run={...base,...(provenance===undefined?{}:{provenance:validateSimulationProvenance(provenance)}),at:new Date().toISOString(),state:'failed',error,log:raw};
+   run={...base,...(provenance===undefined?{}:{provenance:validateSimulationProvenance(provenance)}),at:new Date().toISOString(),state:'failed',...attemptEvidence(e,{...graph,analysis}),error,log:raw.slice(0,1048576)};
   }
   await options.onProgress?.(sample,run);
  }

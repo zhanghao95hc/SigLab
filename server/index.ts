@@ -18,6 +18,7 @@ import { validateMosNumerics } from '../src/mosNumerics.ts';
 import { simulateCourseReference } from './courseReferenceSpice.ts';
 import { validateSchematic } from '../src/schematic.ts';
 import { simulateSchematic } from './schematicSpice.ts';
+import { verifyBuildManifest } from '../scripts/build-manifest.mjs';
 import { buildId, courseVersion } from '../src/buildInfo.ts';
 import { simulateColumn } from './sramColumnSpice.ts';
 import { validateColumn } from '../src/sramColumn.ts';
@@ -49,6 +50,8 @@ import { streamSchematicBatch } from './schematicBatch.ts';
 import { validateBatchCell, validateRetryMode, WorkbenchBatches } from './workbenchBatches.ts';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const production = process.argv.includes('--production');
+// Fail before probing engines, opening user databases or binding a port.
+const webBuildId = production ? verifyBuildManifest(root).buildId : null;
 const port = Number(process.env.PORT || 5173);
 const engine = await findSpice();
 const provenance = engine ? await simulationProvenance(engine) : createSimulationProvenance({name:'ngspice',version:null}, {}, process.platform+'-'+process.arch);
@@ -71,7 +74,7 @@ const projectArchiveRoute = '/api/project-archive';
 const workbenchBatchItem = /^\/api\/workbench\/batches\/([a-f0-9-]{36})(?:\/(stop|retry|append|runs)(?:\/([a-f0-9-]{36}))?)?$/;
 
 function diagnostic(error: unknown) {
-  return { provenance, error: error instanceof Error ? error.message : '仿真失败', ...(error instanceof SpiceSimulationError ? { log: error.log } : {}) };
+  return { provenance, error: error instanceof Error ? error.message : '仿真失败', ...(error instanceof SpiceSimulationError ? { log:error.log, stage:error.stage, netlist:error.netlist } : {stage:error instanceof QueueFull?'request':'validation'}) };
 }
 function variationStatus(id: string, job: SimulationJob<VariationResult>) {
   return {
@@ -142,7 +145,7 @@ const server = http.createServer(async (req, res) => {
   if (route.startsWith('/api/')) {
     const hosts = ['127.0.0.1:' + port, 'localhost:' + port];
     if (!hosts.includes(req.headers.host || '') || (req.headers.origin && !hosts.some(host => req.headers.origin === 'http://' + host))) return json(403, { error: '仅允许本地同源请求' });
-    if (route === '/api/health' && req.method === 'GET') return json(200, { app: 'signal-lab', version: courseVersion, buildId, spice: Boolean(engine), engine: engine ? 'ngspice' : null, pvtMismatch:true, provenance, storage:workbenchBatches.storageUsage(), nodeRssBytes:process.memoryUsage().rss, queue: queue.summary(), recommendedParallelism });
+    if (route === '/api/health' && req.method === 'GET') return json(200, { app: 'signal-lab', version: courseVersion, buildId, webBuildId, buildMatched:production?webBuildId===buildId:null, mode:production?'production':'development', spice: Boolean(engine), engine: engine ? 'ngspice' : null, pvtMismatch:true, provenance, storage:workbenchBatches.storageUsage(), nodeRssBytes:process.memoryUsage().rss, queue: queue.summary(), recommendedParallelism });
     const archiveDownload = /^\/api\/project-archive\/([a-f0-9-]{36})$/.exec(route);
     if (archiveDownload && req.method === 'GET') {
       try { await projectArchives.download(archiveDownload[1],res); }

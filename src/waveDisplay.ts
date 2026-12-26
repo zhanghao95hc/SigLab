@@ -43,30 +43,64 @@ export function nearestWavePoint<T extends Point>(points:readonly T[],x:number):
  const {direction}=waveMetadata(points);
  if(!direction)return points.reduce((a,b)=>Math.abs(b.x-x)<Math.abs(a.x-x)?b:a);
  const i=lowerBound(points,x,direction),left=points[Math.max(0,i-1)],right=points[Math.min(points.length-1,i)];
- return Math.abs(right.x-x)<Math.abs(left.x-x)?right:left;
+ if(Math.abs(right.x-x)<Math.abs(left.x-x))return right;
+ // Match a forward scan even when the preceding coordinate has repeated samples.
+ return i>1&&points[i-2].x===left.x?points[lowerBound(points,left.x,direction)]:left;
 }
 
 // Keep extrema and gap boundaries. All measurements continue to use the original vectors.
 export function displayWavePoints<T extends Point>(points:readonly T[],limit=1800):readonly T[]{
  if(points.length<=limit)return points;
- const selected=new Set<number>([0,points.length-1]),step=Math.ceil(points.length/Math.max(1,Math.floor(limit/4)));
+ const selected:T[]=[];
+ const step=Math.ceil(points.length/Math.max(1,Math.floor(limit/4)));
+ // Emit each contiguous segment in sample order. A gap can split one bucket
+ // into multiple pulses, each with its own extrema and two valid endpoints.
+ let last=-1;
+ function emit(i:number){if(i>last){selected.push(points[i]);last=i;}}
  for(let i=0;i<points.length;i+=step){
-  const end=Math.min(points.length,i+step);let min=-1,max=-1;
-  selected.add(i);selected.add(end-1);
-  for(let j=i;j<end;j++){
-   const y=points[j].y;
-   if(y===null){if(j===0||points[j-1].y!==null||j===points.length-1||points[j+1].y!==null)selected.add(j);continue;}
-   if(min<0||y<points[min].y!)min=j;
-   if(max<0||y>points[max].y!)max=j;
+  const end=Math.min(points.length,i+step);
+  let j=i;
+  while(j<end){
+   if(points[j].y===null){
+    if(j===0||points[j-1].y!==null)emit(j);
+    while(j<end&&points[j].y===null)j++;
+    if(j===points.length||points[j].y!==null)emit(j-1);
+    continue;
+   }
+   let min=j,max=j;
+   emit(j++);
+   for(;j<end;j++){
+    const y=points[j].y;
+    if(y===null)break;
+    if(y<points[min].y!)min=j;
+    if(y>points[max].y!)max=j;
+   }
+   emit(Math.min(min,max));emit(Math.max(min,max));emit(j-1);
   }
-  if(min>=0)selected.add(min);if(max>=0)selected.add(max);
  }
- return [...selected].sort((a,b)=>a-b).map(i=>points[i]);
+ return selected;
+}
+
+export function wavePath(points:readonly Point[],xx:(x:number)=>number,yy:(y:number)=>number){
+ const parts:string[]=[];
+ let run=0;
+ for(const point of points){
+  if(point.y===null){
+   // A zero-length segment with round caps draws one valid sample between gaps.
+   if(run===1)parts.push('h0');
+   run=0;
+   continue;
+  }
+  parts.push((run?'L':'M')+xx(point.x).toFixed(2)+','+yy(point.y).toFixed(2));
+  run++;
+ }
+ if(run===1)parts.push('h0');
+ return parts.join(' ');
 }
 
 export function displayWaveWindow<T extends Point>(points:readonly T[],start:number,stop:number,limit=1800){
- const {direction}=waveMetadata(points);
- if(!direction)return displayWavePoints(points,limit);
- const first=lowerBound(points,direction===1?start:stop,direction),last=lowerBound(points,direction===1?stop:start,direction);
- return displayWavePoints(points.slice(Math.max(0,first-1),Math.min(points.length,last+2)),limit);
+ const {direction,minX,maxX}=waveMetadata(points);
+ if(!direction||start<=minX&&stop>=maxX)return displayWavePoints(points,limit);
+ const first=lowerBound(points,direction===1?start:stop,direction),last=lowerBound(points,direction===1?stop:start,direction,true);
+ return displayWavePoints(points.slice(Math.max(0,first-1),Math.min(points.length,last+1)),limit);
 }

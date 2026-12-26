@@ -27,6 +27,13 @@ try{
  const buttons=page.getByRole('group',{name:'本章图解主题'}).getByRole('button'),count=await buttons.count();
  for(let j=0;j<(count||1);j++){if(count)await buttons.nth(j).click();topics++;const index=page.locator('.guide-step-index');if(!await index.evaluate(e=>e.open))await index.locator('summary').click();const choices=page.getByRole('group',{name:'工作过程步骤'}).getByRole('button');for(let k=0;k<await choices.count();k++){await choices.nth(k).click();check(await page.locator('.principle-step-detail').getAttribute('data-step')===String(k+1),'Step mismatch '+id);steps++;}}
  for(const tab of ['交互实验','设计挑战','参考阅读']){await page.getByRole('tab',{name:tab,exact:true}).click();if(tab==='交互实验'){await page.getByRole('region',{name:'本章实验路线'}).waitFor();await page.getByLabel('选择本章子页').selectOption('explore');for(let k=0;k<3;k++){await page.getByRole('group',{name:'短实验选择'}).getByRole('button').nth(k).click();const start=page.getByRole('button',{name:'开始这个实验',exact:true});if(await start.isVisible())await start.click();await page.getByRole('button',{name:'试试 B 条件',exact:true}).click();await page.getByRole('button',{name:'看结果与解释',exact:true}).click();check(await page.locator('.explore-result').isVisible(),'Missing explanation');experiments++;}}
+ if(tab==='设计挑战'){
+  const challenge=page.locator('.challenge-article');
+  await challenge.locator('#reasoning[data-lesson="'+id+'"]').waitFor();
+  check(await challenge.locator('.requirements>div').count()>0,'Missing challenge checks '+id);
+  await challenge.getByRole('button').first().click();
+  await challenge.getByRole('status').waitFor();
+ }
  check((await page.getByRole('tabpanel').innerText()).length>100,'Blank tab '+id);check(!await page.getByText('这部分课程暂时无法加载',{exact:true}).count(),'Lesson boundary error');check(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Overflow '+id);}}
  check(steps===125&&topics===25&&experiments===45,'Incomplete course traversal');check(!errors.length,errors.join(' / '));return{chapters:15,tabs:60,topics,steps,experiments,errors};`);
  await step('Bias configuration, guide step and reload retention',`
@@ -208,6 +215,268 @@ try{
  await page.getByText(/浏览器存储不可用/).waitFor({timeout:4000});
  check(await page.evaluate(()=>JSON.parse(localStorage.getItem('signal-lab:notes')).intro)==='abcdefg','quota error lost last saved state');
  return {writes:writes.length,twoTabs:true,migration:true,quotaWarning:true};`);
+ await step('Two tabs save and delete records, resolve conflicting notes and preserve the actual test tone',`
+ const a=await page.context().newPage(),b=await page.context().newPage();
+ try{
+  await a.goto(origin+'/#folded/lab/core');await b.goto(origin+'/#sram/lab/core');
+  const save=p=>p.getByRole('button',{name:'保存当前完整实验',exact:true}).click();
+  const get=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('signal-lab:records')||'[]'));
+  const length=(await get(a)).length;
+  await Promise.all([save(a),save(b)]);
+  await a.waitForFunction(n=>JSON.parse(localStorage.getItem('signal-lab:records')).length===n+2,length);
+  const rows=await get(a);
+  check(rows.slice(0,2).some(r=>r.lesson==='folded')&&rows.slice(0,2).some(r=>r.lesson==='sram'),'missing simultaneous save');
+  await a.getByRole('button',{name:'我的笔记'}).click();
+  const removed=rows[0].id;
+  await a.getByRole('button',{name:'删除',exact:true}).first().click();
+  await a.waitForFunction(n=>JSON.parse(localStorage.getItem('signal-lab:records')).length===n+1,length);
+  await save(b);await b.waitForFunction(n=>JSON.parse(localStorage.getItem('signal-lab:records')).length===n+2,length);
+  check(!(await get(b)).some(r=>r.id===removed),'deleted row reappeared');
+  await b.goto(origin+'/#folded/lab/core');await b.getByRole('button',{name:'我的笔记'}).click();
+  await b.locator('#notebook').focus();await a.locator('#notebook').fill('QA saved A');
+  await a.waitForFunction(()=>JSON.parse(localStorage.getItem('signal-lab:notes')).folded==='QA saved A');
+  await b.locator('#notebook').fill('QA draft B');
+  await b.getByText(/另一页修改了同章笔记/).waitFor();
+  await a.locator('#notebook').fill('QA newer A');
+  await a.waitForFunction(()=>JSON.parse(localStorage.getItem('signal-lab:notes')).folded==='QA newer A');
+  await b.getByRole('button',{name:'采用另一页版本'}).click();
+  await b.locator('[role=alert]').filter({hasText:'QA newer A'}).waitFor();
+  check(await b.locator('#notebook').inputValue()==='QA draft B','adopted an unseen revision');
+  await b.getByRole('button',{name:'保留本页版本'}).click();
+  await b.waitForFunction(()=>JSON.parse(localStorage.getItem('signal-lab:notes')).folded==='QA draft B');
+  await b.keyboard.press('Escape');await b.goto(origin+'/#sampling/lab/measurements');
+  const mode=b.getByLabel('采样测量输入频率');await mode.waitFor();
+  check(await mode.inputValue()==='follow','frequency changed silently');
+  await mode.selectOption('coherent');await b.reload();await mode.waitFor();
+  check(await mode.inputValue()==='coherent','explicit coherent selection lost');
+  await b.screenshot({path:artifacts+'/sampling-mode.png'});
+  await b.evaluate(()=>{const save=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='signal-lab:records')throw new DOMException('Quota','QuotaExceededError');return save.call(this,k,v);};window.qaRestoreWrites=()=>{Storage.prototype.setItem=save;};});
+  await save(b);
+  await b.getByRole('button',{name:'查看与处理'}).click();
+  await b.getByRole('button',{name:'导出未保存记录'}).waitFor();
+  check((await get(b)).length===length+2,'failed write changed records');
+  await b.evaluate(()=>window.qaRestoreWrites());
+  await b.getByRole('button',{name:'重试保存',exact:true}).click();
+  await b.waitForFunction(n=>JSON.parse(localStorage.getItem('signal-lab:records')).length===n+3,length);
+  return {simultaneous:true,delete:true,conflict:true,latest:true,quotaRetry:true,tone:true};
+ }finally{await a.close();await b.close();}
+ `);
+ await step('Notebook migrates old waveform archives, reads summaries and handles full capacity without evictions',`
+ const ctx=await page.context().browser().newContext({viewport:{width:1366,height:900}});
+ const p=await ctx.newPage(),errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ const button=name=>p.getByRole('button',{name,exact:true});
+ const state=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('signal-lab:records')));
+ try{
+  await p.goto(origin+'/#intro');await p.locator('main h1').waitFor();
+  await p.evaluate(async()=>{
+   const rows=Array.from({length:100},(_,i)=>({id:'entry-'+i,lesson:i===20?'mos':'intro',at:new Date(1760000000000-i*1000).toISOString(),note:'测试 '+i,modelVersion:1,params:{}}));
+   localStorage.setItem('signal-lab:records',JSON.stringify(rows));
+   const db=await new Promise((resolve,reject)=>{
+    const r=indexedDB.open('signal-lab-results',3);
+    r.onupgradeneeded=()=>{r.result.createObjectStore('runs',{keyPath:'id'});r.result.createObjectStore('workbench');r.result.createObjectStore('monte-carlo',{keyPath:'id'}).createIndex('created','at');};
+    r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+   });
+   const tx=db.transaction('runs','readwrite');
+   for(let i=0;i<4;i++)tx.objectStore('runs').put({id:'old-'+i,at:new Date(1760000000000+i*1000).toISOString(),endpoint:'/api/spice',pinned:i===1,payload:{id:'intro'},result:{log:'ok',netlist:'test',waveform:[[0,0],[1,i]]}});
+   await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
+  });
+  await p.reload();await p.locator('main h1').waitFor();
+  await p.evaluate(()=>{
+   window.qaReads={};
+   for(const method of ['get','getAll']){
+    const original=IDBObjectStore.prototype[method];
+    IDBObjectStore.prototype[method]=function(...args){
+     const key=this.name+'-'+method;
+     window.qaReads[key]=(window.qaReads[key]||0)+1;
+     return original.apply(this,args);
+    };
+   }
+  });
+  const holder=await ctx.newPage();
+  await holder.goto(origin+'/#intro');
+  await holder.evaluate(async()=>{
+   const request=indexedDB.open('signal-lab-results',3);
+   window.oldConnection=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+  });
+  await button('我的笔记').click();
+  await p.locator('.project-backup [role=alert]').filter({hasText:'目录会自动刷新'}).waitFor();
+  check(!await p.locator('.project-backup summary').count(),'Blocked upgrade showed an empty history');
+  check(await button('导出整个学习项目').isEnabled(),'Plain JSON export was blocked');
+  check(await p.locator('.project-backup input[type=checkbox]').isDisabled(),'Incomplete archive export was enabled');
+  await holder.close();
+  await p.locator('.project-backup summary').filter({hasText:'4 次'}).click();
+  check(await p.locator('.project-backup input[type=checkbox]').isEnabled(),'Archive export failed to recover');
+  check(await p.locator('.archive-run').count()===4,'Migration lost history');
+  check(await button('取消固定').count()===1,'Migration lost a pinned baseline');
+  await button('固定基准').first().click();
+  await p.waitForFunction(()=>document.querySelectorAll('.archive-run [aria-pressed=true]').length===2);
+  const getFile=p.waitForEvent('download');await button('下载完整运行').first().click();
+  const download=await getFile;await download.saveAs(artifacts+'/original-run.json');
+  const reads=await p.evaluate(()=>window.qaReads);
+  check(!reads['runs-getAll']&&reads['runs-get']===2&&reads['run-directory-getAll']>=2,'Unexpected payload reads '+JSON.stringify(reads));
+  await p.locator('.project-backup summary').click();
+  const before=await state();
+  await button('保存当前实验').click();await button('导出未保存记录').waitFor();
+  check(JSON.stringify(await state())===JSON.stringify(before),'Saving to a full notebook changed existing records');
+  check(await button('导出整个学习项目').isDisabled(),'Pending experiment was not protected');
+  await button('放弃本次操作').click();
+  await p.getByLabel('按章节筛选实验').selectOption('mos');
+  check(await p.locator('.record').count()===1,'Chapter filter failed');
+  await p.getByLabel('按章节筛选实验').selectOption('');
+  await p.getByLabel('搜索实验记录').fill('测试 99 r=10');
+  check(await p.locator('.record').count()===1,'Note/parameter filter failed');
+  await button('导出').click();
+  const preview=p.locator('#backup-json');
+  check(JSON.parse(await preview.inputValue()).length===100,'Incorrect preview count');
+  await button('删除').click();await button('撤销删除').waitFor();
+  check(JSON.parse(await preview.inputValue()).length===99,'Preview was stale after deletion');
+  await button('收起').click();
+  check((await state()).length===99,'Delete failed');
+  await button('撤销删除').click();await p.locator('.record').waitFor();
+  check((await state()).length===100,'Undo failed');
+  await button('清除搜索').click();await button('下一页').last().click();
+  await p.getByText('100 条记录 · 第 2 / 17 页',{exact:true}).waitFor();
+  await p.getByLabel('搜索实验记录').fill('测试 99');
+  await p.locator('#notebook').fill('保留本章笔记');
+  await button('载入参数').click();
+  await button('保留当前笔记').click();await p.locator('#lesson-content[data-course-page="core"]').waitFor();
+  check(await p.evaluate(()=>JSON.parse(localStorage.getItem('signal-lab:notes')).intro)==='保留本章笔记','Restore replaced the current note');
+  await p.setViewportSize({width:390,height:844});
+  await p.locator('.topbar').getByRole('button',{name:/实验记录/}).click();await p.locator('#notebook').fill('A'.repeat(20000));
+  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('signal-lab:notes')).intro.length===20000);
+  check(await p.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Notebook overflow');
+  check(!errors.length,errors.join(' / '));
+  return {reads,capacity:100,migration:true,blockedRecovery:true,undo:true,restoreKeepsNote:true};
+ }catch(error){await p.screenshot({path:artifacts+'/notebook-failure.png'});throw error;}
+ finally{await ctx.close();}
+ `);
+ const restoredRun=JSON.parse(fs.readFileSync(path.join(artifacts,'original-run.json'),'utf8'));
+ if(restoredRun.id!=='old-3'||restoredRun.result.waveform[1][1]!==3||!restoredRun.pinned)throw Error('Downloaded waveform differs from the migrated record');
+ await step('A synchronous restore failure rolls back all stores, and damaged notebook text can still be saved',`
+ const ctx=await page.context().browser().newContext({viewport:{width:1280,height:820}});
+ const p=await ctx.newPage(),errors=[];
+ p.on('pageerror',err=>errors.push(err.message));
+ p.setDefaultTimeout(10000);
+ const button=name=>p.getByRole('button',{name,exact:true});
+ try{
+  await p.goto(origin+'/#intro');await p.locator('main h1').waitFor();await button('我的笔记').click();
+  await p.locator('#notebook').fill('恢复前的笔记');await button('保存当前实验').click();
+  await p.locator('.record').waitFor();await p.locator('.project-backup summary').waitFor();
+  const before=await p.evaluate(async()=>{
+   const db=await new Promise((resolve,reject)=>{const open=indexedDB.open('signal-lab-results',4);open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);});
+   const tx=db.transaction(['runs','run-directory'],'readwrite');
+   const summary={id:'keep',endpoint:'/api/digital',pinned:true,at:new Date().toISOString()};
+   tx.objectStore('runs').put({...summary,payload:{},result:{log:'log',netlist:'circuit',waveform:[[0,3],[1,7]]}});
+   tx.objectStore('run-directory').put(summary);
+   await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
+   const read=()=>[localStorage.getItem('signal-lab:records'),localStorage.getItem('signal-lab:notes')];
+   window.qaNotebook=read;
+   const snapshot={format:'signal-lab-project',version:1,buildId:'qa',courseVersion:'qa',at:new Date().toISOString(),
+    settings:{notes:{intro:'覆盖笔记'}},results:[],workbench:{version:1,runs:[],activeId:null,referenceId:null}};
+   const file=new File([JSON.stringify(snapshot)],'qa.json',{type:'application/json'});
+   const transfer=new DataTransfer();transfer.items.add(file);
+   const field=document.querySelector('.project-backup input[type=file]');
+   field.files=transfer.files;field.dispatchEvent(new Event('change',{bubbles:true}));
+   return read();
+  });
+  await button('恢复此学习项目').waitFor();
+  await p.evaluate(()=>{
+   const original=IDBObjectStore.prototype.put;
+   IDBObjectStore.prototype.put=function(...args){
+    if(this.name==='workbench'&&args[1]==='history'){
+     IDBObjectStore.prototype.put=original;
+     throw new DOMException('QA restore failure','DataCloneError');
+    }
+    return original.apply(this,args);
+   };
+  });
+  await button('恢复此学习项目').click();
+  await p.locator('.project-backup [role=status]').filter({hasText:'QA restore failure'}).waitFor();
+  const after=await p.evaluate(async()=>{
+   const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('signal-lab-results');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+   const tx=db.transaction(['runs','run-directory']);
+   const get=name=>new Promise((resolve,reject)=>{const r=tx.objectStore(name).get('keep');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+   const [run,summary]=await Promise.all([get('runs'),get('run-directory')]);db.close();
+   return {notebook:window.qaNotebook(),run,summary};
+  });
+  check(JSON.stringify(before)===JSON.stringify(after.notebook),'Failed import replaced local notebook');
+  check(after.run?.result.waveform[1][1]===7&&after.summary?.pinned&&after.run.id===after.summary.id,'Archive restore partially committed');
+  await button('取消恢复').click();await p.keyboard.press('Escape');await p.locator('dialog').waitFor({state:'hidden'});
+  await p.evaluate(()=>{localStorage.setItem('signal-lab:records','[broken records');localStorage.setItem('signal-lab:notes','{broken notes');});
+  await p.reload();await button('我的笔记').click();
+  for(const [label,name] of [['实验记录','records'],['课程笔记','notes']]){
+   const file=p.waitForEvent('download');await button('下载'+label+'原文').click();await (await file).saveAs(artifacts+'/'+name+'-original.txt');
+  }
+  check(await p.evaluate(()=>localStorage.getItem('signal-lab:records')==='[broken records'&&localStorage.getItem('signal-lab:notes')==='{broken notes'),'Unreadable keys were changed');
+  check(!errors.length,errors.join(' / '));
+  return {rollback:true,keptPinnedWaveform:true,rawCopies:2};
+ }catch(error){await p.screenshot({path:artifacts+'/recovery-failure.png'});throw error;}
+ finally{await ctx.close();}
+ `);
+ for(const [name,original] of [['records','[broken records'],['notes','{broken notes']]){
+  if(fs.readFileSync(path.join(artifacts,name+'-original.txt'),'utf8')!==original)throw Error(name+' original text changed');
+ }
+ await step('Aborting a v1 waveform upgrade after eight writes leaves the old database intact for retry',`
+ const ctx=await page.context().browser().newContext();
+ try{
+  const p=await ctx.newPage(),errors=[];
+  p.on('pageerror',error=>errors.push(error.message));
+  await p.goto(origin+'/#intro');await p.locator('main h1').waitFor();
+  await p.evaluate(async()=>{
+   const open=request=>new Promise((resolve,reject)=>{
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+   });
+   const request=indexedDB.open('signal-lab-results',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('runs',{keyPath:'id'});
+   const db=await open(request),tx=db.transaction('runs','readwrite');
+   for(let i=0;i<30;i++){
+    tx.objectStore('runs').put({
+     id:'history-'+i,at:new Date(1760000000000+i*1000).toISOString(),pinned:i<10,
+     endpoint:'/api/spice',payload:{id:'intro'},result:{netlist:'sample',log:'ok',waveform:[[0,i],[1,null],[2,-i]]},
+    });
+   }
+   await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});
+   db.close();
+   window.inspectHistory=async()=>{
+    const db=await open(indexedDB.open('signal-lab-results'));
+    try{
+     const runs=await open(db.transaction('runs').objectStore('runs').getAll());
+     return {version:db.version,stores:[...db.objectStoreNames],runs:JSON.stringify(runs)};
+    }finally{db.close();}
+   };
+   const original=IDBObjectStore.prototype.put;
+   window.partialWrites=0;
+   IDBObjectStore.prototype.put=function(...args){
+    const write=original.apply(this,args);
+    if(this.name==='run-directory'&&this.transaction.mode==='versionchange'){
+     write.addEventListener('success',()=>{
+      if(++window.partialWrites===8){
+       IDBObjectStore.prototype.put=original;
+       this.transaction.abort();
+      }
+     });
+    }
+    return write;
+   };
+  });
+  const read=()=>p.evaluate(()=>window.inspectHistory());
+  const before=await read();
+  await p.getByRole('button',{name:'我的笔记'}).click();
+  const retry=p.getByRole('button',{name:'重新读取档案'});
+  await retry.waitFor();
+  check(await p.evaluate(()=>window.partialWrites===8),'Did not reach the injected abort');
+  check(JSON.stringify(await read())===JSON.stringify(before),'A partial migration was committed');
+  await retry.click();
+  await p.locator('.project-backup summary').filter({hasText:'30 次'}).click();
+  const after=await read();
+  check(after.version===4&&after.runs===before.runs,'Retry changed original waveforms');
+  check(await p.locator('.archive-run').count()===30&&await p.getByRole('button',{name:'取消固定'}).count()===10,'Directory or pins lost');
+  check(!errors.length,errors.join(' / '));
+  return {original:before.version,upgraded:after.version,abortedAfter:8,recovered:30,pinned:10};
+ }finally{await ctx.close();}
+ `);
  const backup=readProjectBackup(path.join(artifacts,'project-backup.json'));if(!backup.results?.length)throw Error('Project backup has no actual SPICE runs');report.backup={settings:Object.keys(backup.settings).length,rawRuns:backup.results.length};
  console.log('UI PASS '+report.steps.length+' scenarios; artifacts '+artifacts);fs.writeFileSync(path.join(artifacts,'ui-results.json'),JSON.stringify(report,null,2));
 }catch(e){try{await command(['run-code',`async(page)=>{await page.screenshot({path:${JSON.stringify(artifacts.replaceAll('\\','/')+'/failure.png')}});return{url:page.url()};}`]);}catch{}console.error(e);process.exitCode=1;}

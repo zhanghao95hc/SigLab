@@ -1,3 +1,4 @@
+import { GuideCanvas } from './GuideCanvas';
 import { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Crosshair, Maximize2 } from 'lucide-react';
 import type { LessonId } from '../models';
@@ -68,6 +69,7 @@ function GuideBody({ lesson, guide: g }: { lesson: LessonId; guide: PrincipleGui
     setManualFocus('');
     setFigure(defaultStepFigure(g, example, i));
   };
+  const complex=['folded','opamp','sram','digital','bias','sar','architectures','delta'].includes(lesson)||g.id==='cmfb'||lesson==='comparator';
   let diagram, detail = '';
   if (lesson === 'opamp') {
     diagram = <MosDiagram mode={p.mode} params={p} design={defaultMosDesign} selected={focus} onSelect={setManualFocus}/>;
@@ -119,24 +121,27 @@ function GuideBody({ lesson, guide: g }: { lesson: LessonId; guide: PrincipleGui
           <button aria-label="下一步讲解" disabled={index===g.steps.length-1} onClick={()=>choose(index+1)}><span>下一步</span><ArrowRight size={16}/></button>
         </div>
       </div>
-      <p>{step.action}</p>
-      <p>{step.why}</p>
+      {!complex&&<><p>{step.action}</p><p>{step.why}</p></>}
     </div>
     <div className="guide-mobile-switch" role="group" aria-label="读图区域">
       {[['circuit','对应电路'],['waveform','关键波形']].map(([id,title])=>
         <button key={id} aria-pressed={mobilePanel===id} onClick={()=>setMobilePanel(id)}>{title}</button>
       )}
     </div>
-    <div className="guide-observation" data-mobile-panel={mobilePanel}>
+    <div className="guide-observation" data-complex={complex} data-mobile-panel={mobilePanel}>
       <figure className="principle-circuit">
         <figcaption>
           <span><strong>观察</strong>{step.where}</span>
           <button aria-label="放大电路图" onClick={()=>setEnlarged(true)}><Maximize2 size={15}/>放大</button>
         </figcaption>
-        {diagram}
+        {complex?<GuideCanvas key={g.id+index} guide={g.id} step={index}>{diagram}</GuideCanvas>:diagram}
         {detail&&<div className="principle-device-note">
           {!/^[a-z]+$/.test(focus)&&<strong>{focus} </strong>}{detail}
           {manualFocus&&<button onClick={()=>setManualFocus('')}>回到本步关注点</button>}
+        </div>}
+        {complex&&<div className="guide-explanation">
+         <div><b>发生了什么</b>{step.action}</div>
+         <div><b>为什么</b>{step.why}</div>
         </div>}
       </figure>
       <div className="guide-key-waveform">

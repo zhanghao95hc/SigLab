@@ -1,3 +1,5 @@
+import { courseTransaction,mergeSetting,storedNotes } from './courseWrites';
+import { useCourseNotebook } from './useCourseNotebook';
 import { defaultMosNumerics, validateMosNumerics } from './mosNumerics';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Bookmark, Check, ChevronsLeft, ChevronsRight, Flag, FlaskConical, Menu, Microchip, NotebookPen, PanelLeftClose, Trophy, Waves } from 'lucide-react';
@@ -10,9 +12,9 @@ import { lessons } from './content';
 import { Controls } from './components/Controls';
 import { CourseContinuation, CourseSubnav, LabDirectory } from './components/CourseSubpages';
 import { isExtraLesson, lessonIds } from './courseSchema';
-import { Challenge, References, Theory } from './components/LessonText';
-import { CourseMap, Records } from './components/Dialogs';
-import { readStored, validateExperiments, validateCourseParams, writeStored } from './storage';
+import { References, Theory } from './components/LessonText';
+import { CourseMap } from './components/Dialogs';
+import { readStored, validateCourseParams, writeStored } from './storage';
 import type { Experiment } from './storage';
 import { defaultMosStimulus, validateMosStimulus } from './mosStimulus';
 import { defaultMosDesign, validateMosDesign } from './mosDesign';
@@ -39,6 +41,8 @@ const ExtraLab=lazy(()=>import('./components/ExtraLab').then(m=>({default:m.Extr
 const SramLab = lazy(() => import('./components/SramLab').then(m => ({ default: m.SramLab })));
 const DigitalLab = lazy(() => import('./components/DigitalLab').then(m => ({ default: m.DigitalLab })));
 const AcquisitionProject = lazy(() => import('./components/AcquisitionProject').then(m => ({ default: m.AcquisitionProject })));
+const Records = lazy(()=>import('./components/Records'));
+const Challenge = lazy(()=>import('./components/CourseChallenge'));
 const CourseMeasurements = lazy(() => import('./components/CourseMeasurements'));
 function initialParams() {
   return readStored('params', defaults, validateCourseParams);
@@ -54,12 +58,12 @@ export default function CourseApp() {
   const [legacyOpamp] = useState(() => readStored<number>('opamp-model-version', 1) !== 2);
   const [answers, setAnswers] = useState<Record<string, number | null>>(() => readStored('answers', {}, v => { if (!v || typeof v !== 'object') return {}; return Object.fromEntries(Object.entries(v).filter(([k, n]) => ids.includes(k as LessonId) && (k !== 'opamp' || !legacyOpamp) && Number.isInteger(n) && Number(n) >= 0 && Number(n) < 3)); }));
   const [completed, setCompleted] = useState<LessonId[]>(() => readStored('completed', [], v => Array.isArray(v) ? [...new Set(v.filter(id => ids.includes(id) && (id !== 'opamp' || !legacyOpamp)))] : []));
-  const [notes, setNotes] = useState<Record<string, string>>(() => readStored('notes', {}, v => v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, value]) => ids.includes(k as LessonId) && typeof value === 'string' && value.length <= 20000)) : {}));
-  const [records, setRecords] = useState<Experiment[]>(() => readStored('records', [], validateExperiments));
   const [compares, setCompares] = useState<Partial<Record<LessonId, Params>>>(() => {
     const sessions = readStored('exploration-sessions-v1', {}, validateExplorationSessions);
     return Object.fromEntries(ids.filter(id => sessions[id]).map(id => [id, explorationParams(id, explorations[id].find(s => s.id === sessions[id]!.id)!, 'a')]));
   }), [dialog, setDialog] = useState<'records' | 'map' | null>(null), [mobileNav, setMobileNav] = useState(false), [toast, setToast] = useState('');
+  const notebook=useCourseNotebook(setToast);
+  const {records,notes,updateNote}=notebook;
   const [mosDesign, setMosDesign] = useState(() => readStored('mos-design-v1', defaultMosDesign, validateMosDesign));
   const [mosStimulus, setMosStimulus] = useState(() => readStored('mos-stimulus-v1', defaultMosStimulus, validateMosStimulus));
   const [mosNumerics, setMosNumerics] = useState(() => readStored('mos-numerics-v1', defaultMosNumerics, validateMosNumerics));
@@ -124,10 +128,10 @@ export default function CourseApp() {
   }, [mobileNav]);
   // Never write a validated fallback back to storage simply because the course mounted.
   const settings = useMemo(() => ({
-    params: allParams, answers, completed, notes, records,
+    params: allParams, answers, completed,
     'mos-design-v1': mosDesign, 'mos-stimulus-v1': mosStimulus, 'mos-numerics-v1': mosNumerics,
     'explorations-v1': explorationProgress, 'exploration-sessions-v1': explorationSessions,
-  }), [allParams, answers, completed, notes, records, mosDesign, mosStimulus, mosNumerics, explorationProgress, explorationSessions]);
+  }), [allParams, answers, completed, mosDesign, mosStimulus, mosNumerics, explorationProgress, explorationSessions]);
   const previousSettings = useRef<typeof settings | null>(null);
   const migrateOpamp = useRef(legacyOpamp);
   useEffect(() => {
@@ -136,7 +140,11 @@ export default function CourseApp() {
     for (const key of Object.keys(settings) as (keyof typeof settings)[]) {
       if (!previous || settings[key] === previous[key]) continue;
       if (migrateOpamp.current && (key === 'answers' || key === 'completed')) continue;
-      if (!writeStored(key, settings[key])) ok = false;
+      void courseTransaction(()=>{
+        const raw=localStorage.getItem('signal-lab:'+key);
+        const latest=raw===null?previous[key]:JSON.parse(raw);
+        if(!writeStored(key,mergeSetting(key,previous[key],settings[key],latest)))throw Error();
+      }).catch(()=>setToast('浏览器存储不可用。当前操作仍有效，请导出实验记录备份。'));
     }
     // Only promote the version after both records have dropped the old op-amp progress.
     if (migrateOpamp.current && (!previous || settings.answers !== previous.answers || settings.completed !== previous.completed)) {
@@ -167,16 +175,24 @@ export default function CourseApp() {
     try {
       const snapshot=captureCourseExperimentSnapshot(route,{design:mosDesign,stimulus:mosStimulus,numerics:mosNumerics},localStorage);
       const r: Experiment = { id: crypto.randomUUID(), lesson, params: { ...params }, note: notes[lesson] || '', at: new Date().toISOString(), modelVersion: lesson === 'opamp' ? 2 : 1,snapshot };
-      setRecords(v => [r, ...v].slice(0, 100)); setCompares(v => ({ ...v, [lesson]: { ...params } })); setToast('已保存完整实验，可恢复当前子页、参数、管级配置和测量条件。');
+      setCompares(v => ({ ...v, [lesson]: { ...params } })); notebook.edit({add:[r]},'已保存完整实验，可恢复当前子页、参数、管级配置和测量条件。');
     }catch(error){setToast('实验未保存：'+(error as Error).message);}
   }
-  function loadRecord(record:Experiment){
+  async function loadRecord(record:Experiment){
+    if(!notebook.canRestore()){setToast('请先等待保存完成或处理未保存的记录和笔记。');return;}
     if(record.snapshot){
-      try{const href=restoreCourseExperimentSnapshot(record.snapshot,record.params,record.note,localStorage);location.hash=href;location.reload();}
+      try{
+        const href=await courseTransaction(()=>{
+          const current=storedNotes(localStorage)[record.lesson]??'';
+          if(current!==(notes[record.lesson]??'')&&current!==record.note)throw Error('另一页修改了本章笔记，请先核对最新版本。');
+          return restoreCourseExperimentSnapshot(record.snapshot!,record.params,record.note,localStorage);
+        });
+        location.hash=href;location.reload();
+      }
       catch(error){setToast('实验未恢复：'+(error as Error).message);}
       return;
     }
-    setAllParams(v=>({...v,[record.lesson]:record.params}));setNotes(v=>({...v,[record.lesson]:record.note}));
+    setAllParams(v=>({...v,[record.lesson]:record.params}));updateNote(record.lesson,record.note);
     navigate(record.lesson,'lab','core');setToast('已载入旧记录中的参数与笔记。');
   }
   function startExploration(spec: Exploration) {
@@ -192,7 +208,7 @@ export default function CourseApp() {
   }
   function saveFinding(spec: Exploration, prediction: Trend | null) {
     const r: Experiment = { id: crypto.randomUUID(), lesson, params: { ...params }, note: findingNote(lesson, spec, prediction, params, notes[lesson] || ''), at: new Date().toISOString(), modelVersion: lesson === 'opamp' ? 2 : 1 };
-    setRecords(v => [r, ...v].slice(0, 100)); setToast('已保存这次发现与 A/B 参数，实验参考 A 保留。');
+    notebook.edit({add:[r]},'已保存这次发现与 A/B 参数，实验参考 A 保留。');
   }
   const close = () => setDialog(null);
   const guide = lessonTechnicalGuide[lesson];
@@ -277,7 +293,7 @@ export default function CourseApp() {
                 lesson==='sram'?<Suspense fallback={<p>正在加载 SRAM 实验…</p>}><SramLab page={page} params={params} setParam={updateParam} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} connection={spiceConnection}/></Suspense>:
                 isExtraLesson(lesson)?<Suspense fallback={<p>正在加载本章实验…</p>}><ExtraLab page={page} lesson={lesson} params={params} setParam={updateParam} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} spiceConnection={spiceConnection}/></Suspense>:
                 <Suspense fallback={<p>正在加载本章实验…</p>}><Lab page={page} lesson={lesson} params={params} design={mosDesign} onDesign={setMosDesign} stimulus={mosStimulus} onStimulus={setMosStimulus} numerics={mosNumerics} onNumerics={setMosNumerics} onParams={applyParams} compare={compares[lesson]||null} clearCompare={clearCompare} spiceConnection={spiceConnection}/></Suspense>)}
-              {tab==='challenge'&&<Challenge lesson={lesson} params={params} predictionCorrect={answers[lesson]===content.correct} onComplete={()=>setCompleted(v=>v.includes(lesson)?v:[...v,lesson])} note={notes[lesson]||''} setNote={value=>setNotes(v=>({...v,[lesson]:value}))} onSave={saveRecord}/>}
+              {tab==='challenge'&&<Suspense fallback={<p role="status">正在加载设计挑战…</p>}><Challenge lesson={lesson} params={params} predictionCorrect={answers[lesson]===content.correct} onComplete={()=>setCompleted(v=>v.includes(lesson)?v:[...v,lesson])} note={notes[lesson]||''} setNote={value=>updateNote(lesson,value)} refreshNotes={notebook.refreshNotes} onSave={saveRecord}/></Suspense>}
               {tab==='references'&&<References lesson={lesson}/>}
               </LessonBoundary>
               {pages.length>1&&<CourseContinuation route={route} pages={pages}/>}
@@ -292,7 +308,10 @@ export default function CourseApp() {
       </main>
     </div>
     {dialog === 'map' && <CourseMap onClose={close} onNavigate={id => navigate(id)} explorationDone={explorationProgress.done} completed={completed} onReset={() => { setCompleted([]); setAnswers({}); setToast('挑战进度与预测答案已重置；探索记录保留。'); }}/ >}
-    {dialog === 'records' && <Records lesson={lesson} note={notes[lesson] || ''} setNote={value => setNotes(v => ({ ...v, [lesson]: value }))} records={records} onClose={close} onSave={saveRecord} onDelete={id => setRecords(v => v.filter(r => r.id !== id))} onLoad={loadRecord} onCompare={(id, p) => { setCompares(v => ({ ...v, [id]: p })); navigate(id, 'lab', 'core'); setToast('已设置对照曲线。'); }} onImport={incoming => { setRecords(v => [...incoming, ...v.filter(r => !incoming.some(i => i.id === r.id))].slice(0, 100)); setToast(`已导入 ${incoming.length} 条实验记录。`); }}/ >}
-    {toast && <div className="toast" role="status"><Check size={17}/>{toast}</div>}
+    {dialog === 'records' && <Suspense fallback={<p className="toast" role="status">正在打开实验记录…</p>}>
+      <Records notebook={notebook} lesson={lesson} allParams={allParams} message={toast} onClose={close} onSave={saveRecord} onLoad={loadRecord}
+        onCompare={(id,p)=>{setCompares(v=>({...v,[id]:p}));navigate(id,'lab','core');setToast('已设置对照曲线。');}}/>
+    </Suspense>}
+    {notebook.blocked&&!dialog?<div className="toast" role="alert">{toast||'存在未保存的笔记或实验'} <button onClick={()=>setDialog('records')}>查看与处理</button></div>:toast && <div className="toast" role="status"><Check size={17}/>{toast}</div>}
   </div></SessionScope>;
 }

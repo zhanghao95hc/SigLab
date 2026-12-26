@@ -6,6 +6,7 @@ import { validateCourseExperimentSnapshot } from './courseExperimentSnapshot.ts'
 import type { CourseExperimentSnapshot } from './courseExperimentSnapshot.ts';
 export type Experiment = { id: string; lesson: LessonId; params: Params; note: string; at: string; modelVersion: 1 | 2; snapshot?:CourseExperimentSnapshot };
 // 100 notes of 20,000 UTF-16 units can expand past 12 MB after JSON escaping.
+export const maxExperimentRecords = 100;
 export const maxExperimentBackupBytes = 16 * 1024 * 1024;
 export const isLegacyOpamp = (r: Experiment) => r.lesson === 'opamp' && r.modelVersion === 1;
 export function validateCourseParams(value: unknown): Record<LessonId, Params> {
@@ -22,7 +23,7 @@ export function writeStored(key: string, value: unknown): boolean {
   try { localStorage.setItem(`signal-lab:${key}`, JSON.stringify(value)); return true; } catch { return false; }
 }
 export function validateExperiments(value: unknown): Experiment[] {
-  if (!Array.isArray(value) || value.length > 100) throw new Error('实验记录应为数组，最多 100 条');
+  if (!Array.isArray(value) || value.length > maxExperimentRecords) throw new Error('实验记录应为数组，最多 100 条');
   const seen = new Set<string>();
   return value.map(raw => {
     if (!raw || typeof raw !== 'object') throw new Error('实验记录格式错误');

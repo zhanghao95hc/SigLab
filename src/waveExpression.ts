@@ -14,6 +14,13 @@ const voltage:Dimension=[1,0], current:Dimension=[0,1];
 const zero:Reader=()=>[0,0];
 const syntax=()=>Error('表达式需要 V(节点)、I(电压源)、数值或括号，运算符为 + − * /。');
 
+export function divideComplex(x:Complex,y:Complex):[number,number]|null {
+  const scale=Math.max(Math.abs(y[0]),Math.abs(y[1]));
+  if (!scale) return null;
+  const re=y[0]/scale,im=y[1]/scale,norm=re*re+im*im;
+  return [(x[0]/scale*re+x[1]/scale*im)/norm,(x[1]/scale*re-x[0]/scale*im)/norm];
+}
+
 function combine(left:Signal, op:Operator, right:Signal):Signal {
  const [v,a]=left.dim,[w,b]=right.dim;
  if ((op==='+'||op==='-')&&(v!==w||a!==b)) throw Error('相加或相减的两端必须具有相同单位，例如 V(out) - 1mV。');
@@ -24,10 +31,7 @@ function combine(left:Signal, op:Operator, right:Signal):Signal {
   if (op==='+') return [x[0]+y[0],x[1]+y[1]];
   if (op==='-') return [x[0]-y[0],x[1]-y[1]];
   if (op==='*') return [x[0]*y[0]-x[1]*y[1],x[1]*y[0]+x[0]*y[1]];
-  const scale=Math.max(Math.abs(y[0]),Math.abs(y[1]));
-  if (!scale) return null;
-  const re=y[0]/scale,im=y[1]/scale,norm=re*re+im*im;
-  return [(x[0]/scale*re+x[1]/scale*im)/norm,(x[1]/scale*re-x[0]/scale*im)/norm];
+  return divideComplex(x,y);
  }};
 }
 

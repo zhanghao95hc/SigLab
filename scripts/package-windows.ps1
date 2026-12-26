@@ -36,7 +36,12 @@ try {
     Copy-Item -LiteralPath $NodePath -Destination (Join-Path $payload 'node.exe')
     Copy-Item -LiteralPath (Join-Path (Split-Path $NodePath) 'LICENSE') -Destination (Join-Path $payload 'NODE-LICENSE.txt')
     foreach ($folder in @('dist','server','src')) { Copy-Item -LiteralPath (Join-Path $projectRoot $folder) -Destination $payload -Recurse }
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'package.json') -Destination $payload
+    New-Item -ItemType Directory -Path (Join-Path $payload 'scripts') | Out-Null
+    foreach ($name in @('package.json','package-lock.json','index.html','tsconfig.json','vite.config.ts','scripts/build-info.mjs','scripts/build-manifest.mjs')) {
+        Copy-Item -LiteralPath (Join-Path $projectRoot $name) -Destination (Join-Path $payload $name)
+    }
+    & $NodePath (Join-Path $payload 'scripts/build-manifest.mjs')
+    if ($LASTEXITCODE -ne 0) { throw 'Invalid packaged course build.' }
     $spice = Join-Path $payload 'tools/ngspice/Spice64'
     New-Item -ItemType Directory -Path $spice -Force | Out-Null
     foreach ($folder in @('bin','lib','share')) { Copy-Item -LiteralPath (Join-Path $projectRoot "tools/ngspice/Spice64/$folder") -Destination $spice -Recurse }

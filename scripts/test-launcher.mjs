@@ -6,7 +6,9 @@ import path from 'node:path';
 import { verifyBuildManifest } from './build-manifest.mjs';
 const manifest=verifyBuildManifest(), exe=process.argv[2]&&path.resolve(process.argv[2]), run=promisify(execFile), results=[];
 const fixtures=[
- ['same-build',{app:'signal-lab',version:manifest.courseVersion,buildId:manifest.buildId},0],
+ ['same-build',{app:'signal-lab',version:manifest.courseVersion,buildId:manifest.buildId,webBuildId:manifest.buildId,buildMatched:true},0],
+ ['stale-web',{app:'signal-lab',buildId:manifest.buildId,webBuildId:'old',buildMatched:false},2],
+ ['unverified-web',{app:'signal-lab',buildId:manifest.buildId},2],
  ['old-build',{app:'signal-lab',version:'old',buildId:'old-fixture'},2],
  ['missing-build',{app:'signal-lab',version:'old'},2],
  ['foreign-app',{app:'other'},2],

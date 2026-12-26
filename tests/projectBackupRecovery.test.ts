@@ -104,7 +104,7 @@ test('server restore failure rolls back settings and all four browser simulation
  await importProjectBackup(await projectFixture('original'),storage);
  const before=await exportProjectBackup(storage,true),settingsBefore=new Map(storage.values);
  const incoming=await projectFixture('incoming');
- incoming.settings={notes:{bias:'replacement note'},completed:['sram']};
+ incoming.settings={notes:{bias:'replacement note'},completed:['sram'],'wave-tracks-v1':[{name:'layout',analysis:'tran',range:[0,1],layout:{mode:'auto',hidden:[],axes:{},moves:{},solo:''}}]};
  const preview:ProjectArchivePreview={token:'restore-token',project:incoming,batches:2,runs:5};
  const request=mockFetch(async(url,init)=>{
   assert.equal(url,'/api/project-archive/restore');assert.deepEqual(JSON.parse(String(init.body)),{token:'restore-token'});

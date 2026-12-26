@@ -7,14 +7,10 @@ import type { NoiseConfig } from './noise.ts';
 import { mosPerformance } from './schematicMos.ts';
 import { computeOutput, defaultOutput } from './workbenchWaveforms.ts';
 import { measureTimingTarget } from './workbenchTiming.ts';
-export type PerformanceMode='ac'|'offset'|'noise'|'transient'|'icmr';
-export type PerformanceConfig={version:1;mode:PerformanceMode;mismatchPct:number;vtoOffsetMv:number;temperatureC:number;fStart:number;fStop:number;points:number;kfN:number;kfP:number;stepMv:number};
-export const defaultPerformanceConfig:PerformanceConfig={version:1,mode:'ac',mismatchPct:1,vtoOffsetMv:0,temperatureC:27,fStart:1,fStop:1e8,points:40,kfN:0,kfP:0,stepMv:10};
-export function validatePerformanceConfig(raw:unknown):PerformanceConfig{
- const r=raw as PerformanceConfig;if(!r||r.version!==1||!['ac','offset','noise','transient','icmr'].includes(r.mode))throw Error('全差分性能测试配置无效');
- const c={...defaultPerformanceConfig,mode:r.mode};for(const[key,min,max]of [['mismatchPct',-5,5],['vtoOffsetMv',-10,10],['temperatureC',-55,150],['fStart',1e-3,1e9],['fStop',1e-2,1e10],['points',1,100],['kfN',0,1e-18],['kfP',0,1e-18],['stepMv',-200,200]]as const){const v=r[key];if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)throw Error('性能测试参数超出范围：'+key);c[key]=v;}
- if(c.fStart>=c.fStop||!Number.isInteger(c.points)||Math.ceil(Math.log10(c.fStop/c.fStart)*c.points)>2000||Math.abs(c.stepMv)<1)throw Error('频率范围 / 点数不合法，或差分阶跃小于 1 mV');return c;
-}
+import { validatePerformanceConfig } from './foldedSettings.ts';
+import type { PerformanceConfig } from './foldedSettings.ts';
+export { defaultPerformanceConfig,validatePerformanceConfig } from './foldedSettings.ts';
+export type { PerformanceMode,PerformanceConfig } from './foldedSettings.ts';
 const net=(g:Schematic,id:string,pin:string,name:string)=>{const label=g.labels!.find(l=>l.anchor.device===id&&l.anchor.pin===pin);if(!label)throw Error('测试夹具缺失端口：'+id+':'+pin);label.name=name;};
 export function addFixtureDevice(g:Schematic,kind:DeviceKind,id:string,nets:Record<string,string>,values:Record<string,string>,x=2360,y=160){const d=newDevice(kind,id,x,y);Object.assign(d.values,values);g.devices.push(d);for(const p of pins(d))g.labels!.push({id:'perf_'+id+'_'+p.pin,name:nets[p.pin],anchor:{device:id,pin:p.pin},dx:15,dy:-10});return d;}
 const add=addFixtureDevice;

@@ -18,7 +18,7 @@ async function health() {
 }
 function assertService(state, buildId) {
  if (state?.app !== 'signal-lab') throw new LaunchError('Port ' + port + ' is used by another application. Choose another PORT or --port.');
- if (state.buildId !== buildId) throw new LaunchError('Signal Lab build mismatch on port ' + port + '. Running: ' + (state.buildId || 'unidentified') + '; current: ' + buildId + '. Close the previous course service or choose --port.');
+ if (state.buildId !== buildId || state.webBuildId !== buildId || state.buildMatched !== true) throw new LaunchError('Signal Lab build mismatch on port ' + port + '. Running: ' + (state.buildId || 'unidentified') + '; current: ' + buildId + '. Close the previous course service or choose --port.');
 }
 async function occupied() {
  return await new Promise(resolve => {

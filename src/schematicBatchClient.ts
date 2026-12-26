@@ -51,7 +51,7 @@ async function receiveBatch(batch: Pending[]) {
     if (record.result?.engine === 'ngspice') {
      archiveSimulation('/api/schematic',{graph:task.graph},record.result);
      task.resolve(record.result);
-    } else task.reject(new SimulationRequestError(record.error || '求解失败',record.log,record.provenance===undefined?undefined:validateSimulationProvenance(record.provenance)));
+    } else task.reject(new SimulationRequestError(record.error || '求解失败',record.log,record.provenance===undefined?undefined:validateSimulationProvenance(record.provenance),record));
    }
   }
   if (open.size) throw new SimulationRequestError('批次连接提前结束，部分仿真未返回结果。');

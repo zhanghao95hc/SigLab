@@ -3,9 +3,13 @@ import { buildId, courseVersion } from './buildInfo.ts';
 // Bump these identifiers when numerical behavior changes, independently of UI builds.
 export const simulationProtocols = {
  model: 'signal-lab-edu-models-v1',
- measurement: 'signal-lab-measurements-v2',
+ measurement: 'signal-lab-measurements-v3',
  sampling: 'signal-lab-mc-v1',
 } as const;
+
+export function usesLegacyMeasurement(version?:string){
+ return version==='signal-lab-measurements-v1'||version==='signal-lab-measurements-v2';
+}
 
 export type SimulationProvenance = {
  schemaVersion: 1;

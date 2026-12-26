@@ -14,20 +14,28 @@ import { withSchematicNumerics } from '../src/schematicNumerics.ts';
 import type { SchematicNumerics } from '../src/schematicNumerics.ts';
 export type { SchematicNumerics } from '../src/schematicNumerics.ts';
 export async function simulateSchematic(input: Schematic, executable?: string | null, noise?:NoiseConfig, numerics?:SchematicNumerics): Promise<CircuitResult> {
- const circuit = noise?compileNoise(input,noise):compileSchematic(input);
- if (circuit.errors.length) throw Error(circuit.errors.join('；'));
- if(numerics!==undefined)circuit.netlist=withSchematicNumerics(circuit.netlist,numerics);
- const engine = executable ?? await findSpice();
- if (!engine) throw Error('未找到 ngspice，请检查本地引擎。');
- await mkdir(runtime, { recursive: true });
- const dir = await mkdtemp(path.join(runtime, 'schematic-')); let log = '';
+ let stage:import('../src/attemptEvidence.ts').FailureStage='validation';
+ let netlist:string|undefined;
+ let dir:string|undefined,log='';
  try {
-  await writeFile(path.join(dir, 'circuit.cir'), circuit.netlist);
+  const circuit = noise?compileNoise(input,noise):compileSchematic(input);
+  if (circuit.errors.length) throw Error(circuit.errors.join('；'));
+  if(numerics!==undefined)circuit.netlist=withSchematicNumerics(circuit.netlist,numerics);
+  netlist=circuit.netlist;
+  stage='prepare';
+  const engine = executable ?? await findSpice();
+  if (!engine) throw Error('未找到 ngspice，请检查本地引擎。');
+  await mkdir(runtime, { recursive: true });
+  const workspace = await mkdtemp(path.join(runtime, 'schematic-'));
+  dir=workspace;
+  await writeFile(path.join(workspace, 'circuit.cir'), circuit.netlist);
+  stage='solve';
   const result = await run(engine, ['-b', 'circuit.cir'], { cwd: dir, timeout: 20000, windowsHide: true, maxBuffer: 1024 * 1024, env:schematicEngineEnv });
   log = `[stdout]\n${result.stdout}\n[stderr]\n${result.stderr || '(无输出)'}`;
   if (/simulation\(s\) aborted|timestep too small|fatal error|Error on line|singular matrix|no such vector/i.test(log)) throw Error('引擎未完成求解，请检查偏置、DC 通路及日志。');
+  stage='read';
   const readTable = async (file: string, columns: number) => {
-   const filename = path.join(dir, file);
+   const filename = path.join(workspace, file);
    if ((await stat(filename)).size > 32 * 1024 * 1024) throw Error('波形数据超过首版 32 MiB 限制，请增大步长。');
    const rows = (await readFile(filename, 'utf8')).trim().split(/\r?\n/).slice(1).map(l => l.trim().split(/\s+/).map(Number));
    if (!rows.length || rows.some(r => r.length !== columns || r.some(n => !Number.isFinite(n)))) throw Error('引擎返回的波形不完整或包含无效数值。');
@@ -53,11 +61,11 @@ export async function simulateSchematic(input: Schematic, executable?: string | 
   const expectedEnd = a.kind === 'tran' ? parseEngineering(a.duration) : a.kind === 'ac' ? parseEngineering(a.start) * 10 ** (Math.floor(Math.log10(parseEngineering(a.stop) / parseEngineering(a.start)) * parseEngineering(a.points) + 1e-8) / parseEngineering(a.points)) : null;
   if (expectedEnd !== null && all.at(-1)![0] < expectedEnd * .99999) throw Error('仿真提前结束，未覆盖要求的时间或频率范围。');
   if (a.kind === 'dc' && all.length < Math.floor((parseEngineering(a.stop) - parseEngineering(a.start)) / parseEngineering(a.step)) + 1) throw Error('DC 扫描数据点不完整。');
-  let noiseData:CircuitResult['noise'];if(noise){const filename=path.join(dir,'noise-raw.dat');if((await stat(filename)).size>32*1024*1024)throw Error('噪声数据超过 32 MiB，请缩小频带或降低点数');const totals=await readTable('noise-total.dat',3);if(totals.length!==1)throw Error('噪声积分数据不完整');noiseData=buildNoiseData(await readFile(filename,'utf8'),totals[0],compileNoise(input,noise),all);}
+  let noiseData:CircuitResult['noise'];if(noise){const filename=path.join(workspace,'noise-raw.dat');if((await stat(filename)).size>32*1024*1024)throw Error('噪声数据超过 32 MiB，请缩小频带或降低点数');const totals=await readTable('noise-total.dat',3);if(totals.length!==1)throw Error('噪声积分数据不完整');noiseData=buildNoiseData(await readFile(filename,'utf8'),totals[0],compileNoise(input,noise),all);}
   // Preserve every solver point. The editor plots a bounded copy, and CSV contains all rows.
   return { at: new Date().toISOString(), engine: 'ngspice', analysis: a, netlist: circuit.netlist, log, nodes: circuit.nodes, columns: [ac ? 'frequency_Hz' : a.kind === 'tran' ? 'time_s' : a.kind === 'dc' ? `${a.source}_sweep` : 'op', ...circuit.nodes.flatMap(n => ac ? [`${n}_real_V`, `${n}_imag_V`] : [`${n}_V`])], rows: all, originalPoints: all.length, operatingPoint: Object.fromEntries(circuit.nodes.map((n, i) => [n, op[0][i + 1]])), mosOperatingPoints, snapshot: circuit.graph,...(noiseData?{noise:noiseData}:{}),...(branchCurrents?{branchCurrents}:{}) };
  } catch (e) {
   if (e && typeof e === 'object' && 'stdout' in e) log += `\n[失败 stdout]\n${String(e.stdout)}\n[失败 stderr]\n${'stderr' in e ? String(e.stderr) : ''}`;
-  throw new SpiceSimulationError(e instanceof Error ? e.message : '图形电路仿真失败', log);
- } finally { if (path.dirname(dir) === runtime && path.basename(dir).startsWith('schematic-')) await rm(dir, { recursive: true, force: true }); }
+  throw Object.assign(new SpiceSimulationError(e instanceof Error ? e.message : '图形电路仿真失败', log.slice(0,1048576)),{stage,netlist});
+ } finally { if (dir && path.dirname(dir) === runtime && path.basename(dir).startsWith('schematic-')) await rm(dir, { recursive: true, force: true }); }
 }

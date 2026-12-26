@@ -93,8 +93,7 @@ export default function SramVariationLab({ params, connection }: { params: Param
   useEffect(() => {
     if (loaded) return;
     let current = true;
-    void readResultArchive().then(rows => {
-      const entry = rows.find(r => r.endpoint === '/api/sram-variation');
+    void readResultArchive(r => r.endpoint === '/api/sram-variation', 1).then(([entry]) => {
       if (!current || !entry) return;
       const snapshot = validateVariationSnapshot(entry.result);
       setSaved({ entry, snapshot });

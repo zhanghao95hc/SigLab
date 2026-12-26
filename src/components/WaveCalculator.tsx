@@ -1,3 +1,4 @@
+import { formulaStyle } from '../signalStyle';
 import { ScMeasurementRoles } from './ScMeasurementRoles';
 import { measureScIntegrator } from '../schematicExamples';
 import { timingEdges } from '../workbenchTiming';
@@ -56,7 +57,7 @@ export function WaveCalculator(p:Props){
  },[p.requestedDraft,result?.at]);
  useEffect(()=>{if(p.requestedCalculation?.at!==result?.at||!p.requestedCalculation?.calculationId||!result)return;const d=definitions.find(d=>d.id===p.requestedCalculation!.calculationId);if(d)openResult(evaluateCalculation(result,d));},[p.requestedCalculation?.id,result?.at]);
  const saved=useMemo(()=>canMeasure?matching.map(d=>evaluateCalculation(result!,d)):[],[result,matching,canMeasure]);
- const figures=useMemo(()=>preview?[{id:preview.definition.id,label:preview.definition.name,color:'#67d8cd',points:preview.points}]:[],[preview]);
+ const figures=useMemo(()=>preview?[{id:preview.definition.id,label:preview.definition.name,...formulaStyle(preview.definition.formula),points:preview.points}]:[],[preview]);
  const sources=useMemo(()=>{
   const plotted=p.outputs.filter(o=>o.kind!=='mos'&&(o.kind!=='gain'||kind==='ac')).map(o=>[signalFormula(o),o.label]);
   const raw=[...(result?.nodes??[]).map(n=>'V('+n+')'),...(result?.branchCurrents?.sources??[]).map(n=>'I('+n+')')];

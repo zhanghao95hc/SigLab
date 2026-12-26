@@ -1,7 +1,7 @@
+import { attemptEvidence } from '../src/attemptEvidence.ts';
 import { gzip, gunzipSync } from 'node:zlib';
 import { promisify } from 'node:util';
 import { computeOutput } from '../src/workbenchWaveforms.ts';
-import { compileNoise } from '../src/noise.ts';
 import type { NoiseConfig } from '../src/noise.ts';
 import { conditionSampleCounts,extensionTargets,conditionMontePlan,pvtDraw,type PvtArtifact } from '../src/pvtMismatch.ts';
 import { pvtConditions, pvtJob, pvtMeasure, pvtModelVersion, validatePvtPlan } from '../src/workbenchPvt.ts';
@@ -14,7 +14,7 @@ import { buildId, courseVersion } from '../src/buildInfo.ts';
 import { monteAlgorithm,monteGraph,createMontePlan, newMonteReport, validateMonteReport } from '../src/monteCarlo.ts';
 import type { MonteReport, MonteSample } from '../src/monteCarlo.ts';
 import { solveMonteSample } from '../src/monteCarloRunner.ts';
-import { compileSchematic, validateSchematic } from '../src/schematic.ts';
+import { validateSchematic } from '../src/schematic.ts';
 import type { CircuitResult, Schematic } from '../src/schematic.ts';
 import { runSimulationBatch, validateParallelism } from '../src/simulationBatch.ts';
 import { batchIdPattern, retryCount } from '../src/workbenchBatches.ts';
@@ -529,7 +529,7 @@ export class WorkbenchBatches {
       if(control.signal.aborted&&error===control.signal.reason)return;
       next.state='failed';next.error=textError(error);
       run.error=next.error;run.log=(error as {log?:string}).log??next.error;
-      if(job)try{run.netlist=(job.noise?compileNoise(job.graph,job.noise):compileSchematic(job.graph)).netlist;}catch{/* Validation failed before a deck was generated. */}
+      Object.assign(run,attemptEvidence(error,job?.graph,job?.noise));
      }
      next.runId=run.id;
      const blob=await compress(JSON.stringify(run),{level:1});
@@ -607,7 +607,7 @@ export class WorkbenchBatches {
        if(control.signal.aborted&&error===control.signal.reason)return;
        const message=textError(error).slice(0,2000);
        row={...item,state:'failed',metrics:[],runId:base.id,error:message};
-       run={...base,state:'failed',at:now(),error:message,log:(error as {log?:string})?.log??message};
+       run={...base,state:'failed',...attemptEvidence(error,job.graph),at:now(),error:message,log:(error as {log?:string})?.log??message};
       }
       await this.saveMeasuredItem(id,position,row,run,!!row.calculations?.length);
      }else{

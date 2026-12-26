@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -42,4 +43,25 @@ test('Git-managed text has a stable fingerprint across LF and CRLF checkouts whi
   const binaryId=sourceFingerprint(root).buildId;fs.writeFileSync(image,Buffer.from([0,10,255]));
   assert.notEqual(sourceFingerprint(root).buildId,binaryId);
  } finally {fs.rmSync(root,{recursive:true});}
+});
+
+test('direct production server and launcher reject stale or missing web assets before opening a database',()=>{
+ const root=fixture();
+ try {
+  for(const folder of ['src','server']) fs.cpSync(path.join(projectRoot,folder),path.join(root,folder),{recursive:true});
+  fs.copyFileSync(path.join(projectRoot,'scripts/launch.mjs'),path.join(root,'scripts/launch.mjs'));
+  const {buildId}=sourceFingerprint(root);
+  const identity=path.join(root,'src/buildInfo.ts');
+  fs.writeFileSync(identity,fs.readFileSync(identity,'utf8').replace(/buildId = '[a-f0-9]+'/,"buildId = '"+buildId+"'"));
+  writeBuildManifest(root);
+  const data=path.join(root,'test-data');
+  for(const [file,error] of [['dist/assets/app.js',/assets differ/],['src/app.ts',/stale/],['dist/build-manifest.json',/manifest is missing/]]){
+   if(file.includes('manifest'))fs.unlinkSync(path.join(root,file));else fs.appendFileSync(path.join(root,file),'\n');
+   for(const args of [['server/index.ts','--production'],['scripts/launch.mjs','--no-browser','--port=5307']]){
+    const result=spawnSync(process.execPath,args,{cwd:root,env:{...process.env,PORT:'0',SIGNAL_LAB_DATA:data,SIGNAL_LAB_RUNTIME:data},timeout:10000,encoding:'utf8',windowsHide:true});
+    assert.ifError(result.error);
+    assert.ok(result.status>0);assert.match(result.stderr,error);assert.ok(!fs.existsSync(data));
+   }
+  }
+ }finally{fs.rmSync(root,{recursive:true});}
 });

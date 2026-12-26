@@ -1,0 +1,91 @@
+.dialog.notebook-dialog {
+ width:min(1020px,calc(100vw - 36px));
+ max-width:none;
+ max-height:92dvh;
+ scrollbar-width:thin;
+ overscroll-behavior:contain;
+}
+.notebook-dialog .dialog-inner { padding:0 }
+.notebook-dialog .dialog-header {
+ position:sticky;top:0;z-index:2;
+ margin:0;padding:14px 22px;border-bottom:1px solid var(--line);
+ background:var(--surface);
+}
+.notebook-dialog .dialog-header h2 { margin:0;font-size:18px }
+.notebook-dialog .dialog-inner>.notice { margin:12px 20px;overflow-wrap:anywhere }
+.notebook-dialog pre { white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto }
+.notebook-grid {
+ display:grid;grid-template-columns:minmax(305px,39%) minmax(0,1fr);
+ grid-template-areas:"editor library" "backup library";
+ grid-template-rows:auto 1fr;
+}
+.notebook-dialog .notebook-grid>section { min-width:0;margin:0;padding:20px 22px }
+.notebook-dialog :is(.button-row,.record-toolbar) { display:flex;align-items:center;flex-wrap:wrap;gap:8px }
+.notebook-dialog :is(h3,.notebook-editor>label) { display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;line-height:1.5;margin:0 }
+.notebook-dialog :is(h3,.notebook-editor>label) svg { flex:none;color:var(--accent) }
+.notebook-dialog .button-row button,.notebook-dialog .record-pages button,.notebook-dialog .archive-run button,.notebook-dialog .record-undo button {
+ min-height:32px;font-size:12px;padding:6px 10px;margin:0
+}
+.notebook-editor { grid-area:editor }
+.notebook-dialog #notebook { width:100%;font-size:14px;line-height:1.7;min-height:118px;height:clamp(120px,19vh,210px);margin:12px 0 0;resize:vertical;display:block }
+.note-status,.record-pages,.record-undo { display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted) }
+.note-status { margin:8px 0 16px }
+.note-status [data-warning=true] { color:var(--orange) }
+.notebook-editor .primary { width:100%;min-height:38px }
+.notebook-editor .note-feedback { font-size:12px;color:var(--muted);line-height:1.7;margin:9px 0 0 }
+.notebook-dialog .project-backup { grid-area:backup;align-self:start;border:0;border-top:1px solid var(--line);font-size:13px }
+.notebook-dialog .project-backup p { font-size:12px;line-height:1.7;color:var(--muted);overflow-wrap:anywhere }
+.notebook-dialog .project-backup label { display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.6 }
+.notebook-dialog .project-backup input[type=checkbox] { flex:none;width:15px;height:15px;min-width:0;margin:2px 0 }
+.notebook-dialog .project-backup .button-row { margin:12px 0 }
+.notebook-dialog .project-backup [role=status]:empty { display:none }
+.notebook-dialog .archive-run { gap:6px;justify-content:flex-start }
+.notebook-dialog .archive-run span { flex-basis:100%;font-size:12px }
+.notebook-dialog .record-library { grid-area:library;display:flex;flex-direction:column;background:var(--soft);border-left:1px solid var(--line) }
+.notebook-dialog .record-toolbar { padding:0;margin:0 0 12px;border:0;justify-content:space-between }
+.record-filters { display:grid;grid-template-columns:minmax(0,1fr) minmax(118px,35%);gap:8px }
+.record-filters>div { position:relative;display:flex;align-items:center;min-width:0 }
+.record-filters>div>svg { position:absolute;left:10px;color:var(--muted);pointer-events:none }
+.record-filters button { position:absolute;right:4px;background:none;border:none;padding:5px }
+.notebook-dialog .record-filters :is(input,select) {
+ width:100%;min-width:0;min-height:36px;background:var(--canvas);border:1px solid var(--line);padding:6px 9px;
+ color:var(--text);font:inherit;font-size:13px;text-overflow:ellipsis
+}
+.notebook-dialog .record-filters input { padding-inline:32px }
+.notebook-dialog input[type=search]::-webkit-search-cancel-button { display:none }
+.record-results { min-width:0;max-height:clamp(260px,53dvh,560px);overflow:auto;scrollbar-width:thin }
+.notebook-dialog .record { padding:16px 0;overflow-wrap:anywhere;border-color:var(--line) }
+.notebook-dialog .record:last-child { border:0 }
+.notebook-dialog .record-heading { flex-wrap:wrap;gap:4px 12px;font-size:14px;line-height:1.5 }
+.notebook-dialog .record-heading time { font-size:12px;color:var(--muted) }
+.notebook-dialog .record-route { color:var(--accent);font-size:12px;margin-top:3px }
+.notebook-dialog .record-note { max-height:9em;overflow:auto;line-height:1.65;font-size:14px }
+.record-values { display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 12px;font:13px/1.5 Consolas,"Microsoft YaHei",monospace }
+.record-values>div { display:flex;align-items:baseline;gap:6px }
+.record-values dt { color:var(--muted) }
+.record-values dd { margin:0 }
+.record-values [data-changed=true] dd { color:var(--orange) }
+.record-values small { display:block;color:var(--muted);font-size:11px }
+.notebook-dialog summary { color:#c4ccec;font-size:12px;cursor:pointer;line-height:1.8 }
+.notebook-dialog .record .button-row { margin-top:10px }
+.notebook-dialog .record .danger { margin-left:auto;color:var(--danger) }
+.notebook-dialog .record-undo { color:var(--accent);margin:0 0 10px }
+.notebook-dialog .record-pages { border-top:1px solid var(--line);margin-top:auto;padding-top:12px;flex-wrap:wrap }
+.notebook-dialog .record-pages span { margin-right:auto }
+.notebook-dialog .empty-state { padding:40px 12px;color:var(--muted);text-align:center }
+.notebook-dialog .empty-state h3 { justify-content:center;color:var(--text) }
+.notebook-dialog .empty-state p { line-height:1.7;font-size:13px }
+@media(max-width:800px){
+ .dialog.notebook-dialog { width:calc(100vw - 18px);max-height:96dvh }
+ .notebook-grid { display:flex;flex-direction:column }
+ .notebook-dialog .dialog-header { padding:9px 15px }
+ .notebook-dialog .notebook-grid>section { padding:15px }
+ .notebook-dialog .record-library { border:0;border-top:1px solid var(--line) }
+ .notebook-dialog #notebook { height:118px }
+ .record-results { max-height:none;overflow:visible }
+ .notebook-dialog .button-row button,.notebook-dialog .record-pages button { min-height:36px }
+}
+@media(max-width:440px){
+ .record-filters { grid-template-columns:1fr }
+ .notebook-dialog .record-heading { flex-direction:column }
+}

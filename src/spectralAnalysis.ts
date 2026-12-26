@@ -28,12 +28,23 @@ export function windowedSpectrum(values:number[],window:SpectrumWindow) {
 export function resampleWave(points:WavePoint[],start:number,stop:number,count:number) {
  if(!Number.isInteger(count)||count<64||count>16384||(count&(count-1)))throw Error('FFT 点数需为 64–16384 之间的 2 的幂');
  if(points.length<2||!Number.isFinite(start)||!Number.isFinite(stop)||start>=stop)throw Error('FFT 时间范围无效');
- if(points.some((p,i)=>!Number.isFinite(p.x)||p.y===null||!Number.isFinite(p.y)||(i>0&&p.x<=points[i-1].x)))throw Error('FFT 需要连续有效、严格递增的原始波形');
+ // Timestamps define the search index. Only amplitudes in the selected interval
+ // and the neighbours actually used for interpolation must be valid.
+ if(points.some((p,i)=>!Number.isFinite(p.x)||(i>0&&p.x<=points[i-1].x)))throw Error('FFT 需要严格递增的原始时间轴');
  if(start<points[0].x||stop>points.at(-1)!.x)throw Error('FFT 窗口超出原始波形');
  const sampleRate=count/(stop-start),step=1/sampleRate;
- const values=Array.from({length:count},(_,i)=>sampleAt(points,start+i*step)!);
+ if(!Number.isFinite(sampleRate)||!(step>0))throw Error('FFT 时间范围无效');
  let largestGap=0;
- for(let i=1;i<points.length;i++)if(points[i].x>=start&&points[i-1].x<=stop)largestGap=Math.max(largestGap,points[i].x-points[i-1].x);
+ for(let i=0;i<points.length;i++){
+  const p=points[i];
+  if(p.x>=start&&p.x<=stop&&!Number.isFinite(p.y))throw Error('FFT 窗口内需要连续有效的原始波形');
+  if(i&&p.x>start&&points[i-1].x<stop)largestGap=Math.max(largestGap,p.x-points[i-1].x);
+ }
+ const values=Array.from({length:count},(_,i)=>{
+  const y=sampleAt(points,start+i*step);
+  if(y===null||!Number.isFinite(y))throw Error('FFT 边界插值需要有效的相邻样本，请调整窗口');
+  return y;
+ });
  return {values,sampleRate,largestGap,step};
 }
 

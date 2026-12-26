@@ -1,4 +1,4 @@
-import { resultDatabase, replaceResultArchive, validateArchive } from './resultArchive.ts';
+import { archiveStores, writeArchiveSnapshot, resultDatabase, replaceResultArchive, validateArchive } from './resultArchive.ts';
 import type { SimulationArchive } from './resultArchive.ts';
 import { emptyWorkbenchHistory, validateWorkbenchHistory } from './workbenchHistoryModel.ts';
 import type { WorkbenchHistory } from './workbenchHistoryModel.ts';
@@ -83,12 +83,18 @@ export async function replaceSimulationBackup(rows:SimulationArchive[],history:W
  const db=await resultDatabase();
  try{
   await new Promise<void>((resolve,reject)=>{
-   const tx=db.transaction(monte?['runs','workbench','monte-carlo']:['runs','workbench'],'readwrite');
-   const store=tx.objectStore('runs'),workbench=tx.objectStore('workbench');
-   store.clear();for(const row of archive)store.put(row);
-   workbench.put(data,'history');if(sweepData)workbench.put(sweepData,sweepReportsKey);
-   if(monte){const m=tx.objectStore('monte-carlo');m.clear();for(const row of monte)m.put(row);}
+   const tx=db.transaction([...archiveStores,'workbench',...(monte?['monte-carlo']:[])],'readwrite');
    tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??Error('仿真工程恢复失败'));
+   try{
+    const workbench=tx.objectStore('workbench');
+    writeArchiveSnapshot(tx,archive);
+    workbench.put(data,'history');if(sweepData)workbench.put(sweepData,sweepReportsKey);
+    if(monte){const m=tx.objectStore('monte-carlo');m.clear();for(const row of monte)m.put(row);}
+   }catch(error){
+    // DataCloneError is synchronous. Cancel the clears and puts already queued.
+    tx.abort();
+    reject(error);
+   }
   });
   lastFailure=null;if(sweepData)sweepFailure=null;
  }finally{db.close();}

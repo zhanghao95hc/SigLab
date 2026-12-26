@@ -10,7 +10,7 @@ import '../course-measurements.css';
 type Props={
  points:WavePoint[];start:number;stop:number;fundamental?:number;fullScalePeak?:number;
  unit:string;xUnit:string;sampleRate?:number;
- steady?:boolean;onCoherentWindow?:(stop:number)=>void;sourceLabel?:string;
+ steady?:boolean;onCoherentWindow?:(stop:number)=>void;sourceLabel?:string;toneMetadata?:import('../courseSignals').CourseSignals['tone'];
 };
 export function SignalSpectrum(p:Props) {const surface=useRef<HTMLElement>(null);function download(name:string,content:string,type:string){downloadFile(name,content,type,surface.current?.ownerDocument);}
  const maximum=2**Math.floor(Math.log2(Math.min(16384,p.points.length)));
@@ -47,7 +47,7 @@ export function SignalSpectrum(p:Props) {const surface=useRef<HTMLElement>(null)
  const numbers=s?[['SNR',s.snr,'dB'],['SNDR',s.sndr,'dB'],['THD',s.thd,'dB'],['SFDR',s.sfdr,'dBc'],['当前幅度 ENOB',s.enob,'bit'],['满量程折算 ENOB',s.fullScaleEnob,'bit']] as const:[];
  function exportSpectrum(){
   if(!s)return;
-  const metadata={source:p.sourceLabel??'',selectedStart:p.start,selectedStop:p.stop,firstSample:result.firstSample,
+  const metadata={tone:p.toneMetadata,source:p.sourceLabel??'',selectedStart:p.start,selectedStop:p.stop,firstSample:result.firstSample,
    lastSample:result.firstSample+(s.n-1)/s.config.sampleRate,recordDuration:s.n/s.config.sampleRate,
    unit:p.unit,axisUnit:p.xUnit,method:p.sampleRate?'original_uniform_samples':'linear_resampling',steadyConfirmed:steady,largestOriginalGap:result.largestGap};
   const measured=unconfirmed?{...s,snr:null,sndr:null,thd:null,sfdr:null,enob:null,fullScaleEnob:null,

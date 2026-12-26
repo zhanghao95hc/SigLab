@@ -140,7 +140,7 @@ try {
  const single=await saved(),instance=(g,id)=>g.devices.find(d=>d.id===id);
  check(await canvas.getAttribute('viewBox')===view,'Parent zoom/pan changed');check(await page.locator('[data-device="XOTA1"].selected').count()===1,'Parent selection lost');
  check(instance(single,'XOTA1').cell!==instance(single,'X1').cell&&instance(single,'X1').cell===instance(before,'X1').cell,'Unselected instance changed');
- check(JSON.stringify(single.wires)===JSON.stringify(before.wires),'Top-level wires changed');await wb.tab('分析');check(!await button('运行启用分析').isDisabled(),'Test setup disconnected after hierarchy edit');await wb.editor();
+ check(JSON.stringify(single.wires)===JSON.stringify(before.wires),'Top-level wires changed');await wb.tab('分析');check(!await button('运行当前测试').isDisabled(),'Test setup disconnected after hierarchy edit');await wb.editor();
  const changed=await solve(),gm=(r,path)=>r.mosOperatingPoints.find(m=>m.path===path).values.gm;
  check(gm(base,'XOTA1/MN1')!==gm(changed,'XOTA1/MN1')&&Math.abs(gm(base,'X1/MN1')-gm(changed,'X1/MN1'))<1e-12,'MOS change leaked across instances');
  await button('撤销').click();check(instance(await saved(),'XOTA1').cell===instance(before,'XOTA1').cell,'Undo failed');

@@ -32,8 +32,11 @@ export function ContinuousSamplingLab({params,connection,onParams}:{params:Param
   catch(error){setFailure((error as Error).message);setFailureLog(error instanceof SimulationRequestError?error.log:null);setFailureAt(new Date().toISOString());setFailureProvenance(error instanceof SimulationRequestError?error.provenance:undefined);}
   finally{setBusy(false);}
  }
- const rows=result?.circuit.rows??[],stride=Math.max(1,Math.ceil(rows.length/2400));
- const display=rows.filter((_,i)=>i%stride===0||i===rows.length-1),column=(n:string)=>result!.circuit.nodes.indexOf(n)+1;
+ const series=useMemo(()=>result?['IN','HOLD'].map((name,i)=>{
+  const column=result.circuit.nodes.indexOf(name)+1;
+  return {label:name,color:i?'var(--trace-secondary)':'var(--trace-primary)',
+   points:result.circuit.rows.map(row=>({x:row[0]*1e6,y:row[column]}))};
+ }):[],[result]);
  return <section className="panel" aria-label="连续输入采样 SPICE">
   <h3>连续输入跟踪与保持 · SPICE</h3>
   <p>0.5 V 共模、0.45 V 峰值的连续正弦，经 Ron 与 Cs 跟踪，时钟下降后保持。先运行 16 个启动周期，再保留 64 个完整采集相；相末读数使用实际 CLK 边沿前 1 ps 的原始波形插值。</p>
@@ -49,7 +52,7 @@ export function ContinuousSamplingLab({params,connection,onParams}:{params:Param
    <div className="metrics"><div><span>相末解析／SPICE 最大差</span><strong>{fmt(result.maxErrorV,'V')}</strong></div>
     <div><span>完整采集相</span><strong>{result.samples.length}</strong></div><div><span>原始时间点</span><strong>{result.circuit.originalPoints}</strong></div></div>
    <p className="plot-note">跳过启动段后的解析周期稳态残差 {fmt(result.steadyResidualV,'V')}。可在测量子页选择“相末等间隔样本”进行 ADC 采样序列 FFT。</p>
-   <Plot title="连续正弦输入与保持电压" xLabel="时间 / µs" yLabel="电压 / V" series={['IN','HOLD'].map((n,i)=>({label:n,color:i?'var(--trace-secondary)':'var(--trace-primary)',points:display.map(r=>({x:r[0]*1e6,y:r[column(n)]}))}))}/>
+   <Plot title="连续正弦输入与保持电压" xLabel="时间 / µs" yLabel="电压 / V" series={series}/>
    <Plot title="各周期采集相末读数" xLabel="采集周期" yLabel="电压 / V" series={[{label:'逐周期解析参考',color:'var(--trace-primary)',points:result.samples.map(s=>({x:s.cycle,y:s.expected}))},{label:'ngspice 相末',color:'var(--trace-secondary)',dashed:true,points:result.samples.map(s=>({x:s.cycle,y:s.actual}))}]}/>
    <p className="plot-note">本次为理想开关、线性 Ron 和电容的确定性仿真。解析参考使用相同初始电压与实际相位时刻，完整求解向量可在测量子页选用。</p>
    <button onClick={()=>download('continuous-sampling.json',JSON.stringify(result,null,2),'application/json')}>导出完整结果与采样读数</button>

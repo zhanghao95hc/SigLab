@@ -70,7 +70,7 @@ try{
  `);
  await step('One run opens one real result window while the original drawing remains in the parent',`
  const opened=parent.waitForEvent('popup'),response=parent.waitForResponse(r=>r.url().endsWith('/api/schematic')&&r.request().method()==='POST');
- await parent.getByRole('button',{name:'运行启用分析',exact:true}).click();const child=await opened,reply=await response;check(reply.ok(),'Real TRAN failed');qa.first=await reply.json();
+ await parent.getByRole('button',{name:'运行当前测试',exact:true}).click();const child=await opened,reply=await response;check(reply.ok(),'Real TRAN failed');qa.first=await reply.json();
  await child.getByRole('region',{name:'结果浏览器',exact:true}).waitFor();await child.locator('.wb-wave-plot:visible [data-wave-trace]').first().waitFor();
  check((await childPages()).length===1,'More than one result popup exists');check(child!==parent,'Result Browser stayed in the original page');check(await child.evaluate(()=>window.opener.location.origin)===new URL(parent.url()).origin,'Popup did not retain the expected origin');
  check((await child.title()).includes('结果浏览器'),'Wrong popup title');check(await child.locator('.wb-trace-legend').getByRole('button',{name:'QA 输出电压',exact:true}).isVisible(),'Configured voltage not plotted');check(await child.locator('.wb-trace-legend').getByRole('button',{name:'QA 激励电流',exact:true}).isVisible(),'Configured source current not plotted');
@@ -79,6 +79,39 @@ try{
  await view('原理图');const drawing=parent.getByRole('group',{name:'可编辑电路画布'});check(await drawing.isVisible(),'Opening results hid the original circuit');check(await drawing.getAttribute('viewBox')===qa.canvasBefore,'Opening results changed the drawing camera');
  check(!await parent.getByRole('region',{name:'结果浏览器',exact:true}).isVisible(),'Popup content was duplicated in the parent');
  await child.screenshot({path:artifacts+'/result-window.png'});return{popupCount:1,points:qa.first.originalPoints,firstRunId:qa.firstRunId,parentCameraPreserved:true};
+ `);
+ await step('Exact cursor entry, stepping through solver rows and narrow signal search preserve measurements',`
+ const child=await rbTool('Plot 波形'),rack=child.getByRole('region',{name:'多轨波形'});
+ const value=rack.getByLabel('精确游标位置',{exact:true}),click=name=>rack.getByRole('button',{name,exact:true}).click();
+ const metrics=()=>child.locator('[data-metric-value]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-metric-value')));
+ const before=await metrics(),initial=await value.inputValue();
+ const input=async text=>{await value.fill(text);await click('定位');};
+ await input('250u');
+ const x=Number(await value.inputValue());check(Math.abs(x-.00025)<1e-16,'Engineering position failed');
+ await click('后一采样点');const next=Number(await value.inputValue());
+ check(next===qa.first.rows.find(row=>row[0]>x)[0],'Expected the next raw sample');
+ await click('前一采样点');
+ check(Number(await value.inputValue())===qa.first.rows.filter(row=>row[0]<next).at(-1)[0],'Reverse step was not the previous sample');
+ await input('10');await rack.getByRole('alert').waitFor();check(await value.getAttribute('aria-invalid')==='true','Invalid coordinate accepted');
+ await input(initial);
+ check(await rack.locator('[data-intersection]').count()>=4,'Missing cursor intersections');
+ check(JSON.stringify(await metrics())===JSON.stringify(before),'Cursor changed measurements');
+ await child.setViewportSize({width:844,height:390});
+ const header=await child.locator('.rb-header').boundingBox(),actions=await child.locator('.rb-window-actions').boundingBox();
+ check(header&&actions&&actions.y>=0&&actions.y+actions.height<=header.y+header.height+1,'Landscape controls clipped');
+ await child.screenshot({path:artifacts+'/landscape-results.png'});
+ await child.setViewportSize({width:390,height:844});
+ const toggle=child.getByRole('button',{name:'结果树',exact:true});
+ await child.locator('[data-compact=true].result-browser-shell').waitFor();await toggle.click();
+ const search=child.getByLabel('搜索结果信号',{exact:true});await search.fill('I(V1)');
+ await child.getByRole('button',{name:'I(V1)',exact:true}).waitFor();
+ await search.fill('invalid-search');await child.getByText(/没有匹配的信号/).waitFor();
+ await search.press('Escape');check(!await search.inputValue(),'Escape did not clear search');
+ await search.press('Escape');await rack.waitFor();
+ check(!await child.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Narrow search overflow');
+ await child.setViewportSize({width:1320,height:880});await child.locator('[data-compact=false].result-browser-shell').waitFor();
+ check(await toggle.getAttribute('aria-expanded')==='true','Closing the narrow tree hid the desktop tree');
+ return {initial,next,rawSamples:true,metricsPreserved:true,signalSearch:true};
  `);
  await step('The result window resizes and changes display range independently of measurement cursors',`
  const child=await rbTool('Plot 波形'),plot=child.locator('.wb-wave-plot svg:visible').first();const before=await plot.getAttribute('viewBox');await child.setViewportSize({width:980,height:820});
@@ -98,6 +131,26 @@ try{
  await child.getByLabel('波形显示起点',{exact:true}).fill('200u');await child.getByLabel('波形显示终点',{exact:true}).fill('1m');await child.getByRole('button',{name:'应用横轴范围',exact:true}).click();await showPlot();await plot.click({position:{x:pixel((250e-6-start)/(stop-start))-box.x,y:midY-box.y}});check(await child.getByLabel('波形游标 A',{exact:true}).inputValue()==='250','Cursor restoration failed');
  await child.getByRole('button',{name:'放大到 A–B',exact:true}).click();check(Number(await child.getByLabel('波形显示终点',{exact:true}).inputValue())-Number(await child.getByLabel('波形显示起点',{exact:true}).inputValue())<stop-start,'A/B did not zoom');
  await child.getByLabel('波形显示起点',{exact:true}).fill('200u');await child.getByLabel('波形显示终点',{exact:true}).fill('1m');await child.getByRole('button',{name:'应用横轴范围',exact:true}).click();return{viewBoxBefore:before,viewBoxResized:resized,displayRange:qa.zoom,wheelZoomPreservedMeasurements:true,rightBoxZoom:true,altPan:true,clickAfterBoxZoom:true};
+ `);
+ await step('Independent tracks retain axis settings and visibility without changing measurements',`
+ const child=await rbTool('Plot 波形'),rack=child.getByRole('region',{name:'多轨波形'}),tracks=rack.locator('.track');
+ const metrics=()=>child.locator('[data-metric-value]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-metric-value')));
+ const before=await metrics(),click=name=>rack.getByRole('button',{name,exact:true}).click();
+ check(await tracks.count()===2,'Voltage and current must use separate axes');
+ await click('添加游标');await click('添加游标');check(await tracks.first().locator('.wb-cursor-marker').count()===4,'Cursor C/D did not reach plot');
+ check((await rack.locator('thead').innerText()).includes('D−A'),'Missing difference table');await click('移除末尾游标');await click('移除末尾游标');
+ await click('独显 QA 输出电压');check(await rack.locator('[data-wave-trace]').count()===1,'Solo left other plots active');await click('显示全部');
+ await click('隐藏 QA 激励电流');const axis=tracks.first().locator('.wb-wave-plot');
+ await tracks.first().locator('.track-axis summary').click();await rack.getByLabel('轨道 1 纵轴下限').fill('-2');await rack.getByLabel('轨道 1 纵轴上限').fill('2');await rack.getByLabel('轨道 1 纵轴偏移').fill('100m');await click('应用纵轴');
+ check(await axis.getAttribute('data-y-min')==='-1.9'&&await axis.getAttribute('data-y-max')==='2.1','Vertical range not applied');
+ await rack.locator('.rack-templates summary').click();await rack.getByLabel('布局名称').fill('RC test');await click('保存布局');
+ await rack.getByLabel('波形分轨').selectOption('separate');check(await rack.locator('[data-wave-trace]').count()===2,'New mode retained hidden curves');
+ await rack.getByLabel('加载波形布局').selectOption('RC test');
+ check(await rack.locator('[data-wave-trace]').count()===1&&await axis.getAttribute('data-y-max')==='2.1','Saved layout not restored');
+ await click('删除布局');await rack.locator('.rack-templates summary').click();await click('显示全部');
+ await axis.locator('[data-axis=y]').dblclick();check(await axis.getAttribute('data-y-max')!=='2.1','Y axis reset failed');
+ check(JSON.stringify(before)===JSON.stringify(await metrics()),'Changing display changed measurement values');
+ return {separateUnits:true,manualAxis:true,fourCursors:true,layoutRoundTrip:true};
  `);
  await step('The independent calculator measures and saves a differential waveform',`
  const child=await rbTool('计算器'),calculator=child.getByRole('region',{name:'波形计算器',exact:true});await calculator.getByLabel('计算器表达式',{exact:true}).fill('V(n2)-V(n1)');await calculator.getByLabel('计算器测量',{exact:true}).selectOption('rms');await calculator.getByLabel('计算器窗口',{exact:true}).selectOption('ab');await calculator.getByLabel('计算器名称',{exact:true}).fill('QA 独立差分 RMS');
@@ -121,11 +174,11 @@ try{
  await step('Native close and reopen preserve the calculator draft and waveform view',`
  let child=await rbTool('计算器');const closed=child.waitForEvent('close');await child.close({runBeforeUnload:true});await closed;
  await view('计算器');child=await resultPage();check((await childPages()).length===1&&child!==parent,'Reopen failed to create exactly one popup');const calculator=child.getByRole('region',{name:'波形计算器',exact:true});await calculator.getByLabel('计算器表达式',{exact:true}).waitFor();check(await calculator.getByLabel('计算器表达式',{exact:true}).inputValue()===qa.expression,'Calculator draft was lost across windows');check(await calculator.getByLabel('计算器名称',{exact:true}).inputValue()===qa.expressionName,'Draft name was lost');
- await rbTool('Plot 波形');check(Math.abs(Number(await child.getByLabel('波形显示起点',{exact:true}).inputValue())-qa.zoom[0])<1e-15&&Math.abs(Number(await child.getByLabel('波形显示终点',{exact:true}).inputValue())-qa.zoom[1])<1e-15,'Closing the window reset display zoom');const geometry=()=>child.evaluate(()=>{const svg=[...document.querySelectorAll('.wb-wave-plot svg')].find(svg=>svg.getBoundingClientRect().width>0);return {viewport:innerWidth,width:svg?.getBoundingClientRect().width,viewBox:svg?.getAttribute('viewBox'),ownerDocument:svg?.ownerDocument===document};});await child.setViewportSize({width:1500,height:950});try{await child.waitForFunction(()=>{const svg=[...document.querySelectorAll('.wb-wave-plot svg')].find(svg=>svg.getBoundingClientRect().width>0);return svg&&Math.abs(svg.viewBox.baseVal.width-Math.max(300,Math.min(1200,svg.getBoundingClientRect().width)))<1;},null,{timeout:5000});}catch{throw Error('Reopened large popup observer: '+JSON.stringify(await geometry()));}const beforeResize=await geometry();await child.setViewportSize({width:980,height:820});try{await child.waitForFunction(previous=>[...document.querySelectorAll('.wb-wave-plot svg')].find(svg=>svg.getBoundingClientRect().width>0)?.getAttribute('viewBox')!==previous,beforeResize.viewBox,{timeout:5000});}catch{throw Error('Reopened popup resize failed: '+JSON.stringify({before:beforeResize,after:await geometry()}));}qa.reopenedResize={before:beforeResize,after:await geometry()};await child.setViewportSize({width:1500,height:950});await rbTool('FFT / 频谱');check(await child.getByLabel('窗函数').inputValue()==='hann'&&await child.getByLabel('FFT 点数').inputValue()==='1024','Closing the window reset FFT settings');await rbTool('幅值分布');check(await child.getByRole('tab',{name:'累计分布 CDF',exact:true}).getAttribute('aria-selected')==='true','Closing the window reset CDF selection');return{draftPreserved:true,displayRange:qa.zoom,analysisSettingsPreserved:true,reopenedWindowResize:qa.reopenedResize};
+ await rbTool('Plot 波形');check(Math.abs(Number(await child.getByLabel('波形显示起点',{exact:true}).inputValue())-qa.zoom[0])<1e-15&&Math.abs(Number(await child.getByLabel('波形显示终点',{exact:true}).inputValue())-qa.zoom[1])<1e-15,'Closing the window reset display zoom');const geometry=()=>child.evaluate(()=>{const svg=[...document.querySelectorAll('.wb-wave-plot svg')].find(svg=>svg.getBoundingClientRect().width>0);return {viewport:innerWidth,width:svg?.getBoundingClientRect().width,viewBox:svg?.getAttribute('viewBox'),ownerDocument:svg?.ownerDocument===document};});await child.setViewportSize({width:1500,height:950});try{await child.waitForFunction(()=>{const svg=[...document.querySelectorAll('.wb-wave-plot svg')].find(svg=>svg.getBoundingClientRect().width>0);return svg&&Math.abs(svg.viewBox.baseVal.width-Math.max(260,svg.getBoundingClientRect().width))<1;},null,{timeout:5000});}catch{throw Error('Reopened large popup observer: '+JSON.stringify(await geometry()));}const beforeResize=await geometry();await child.setViewportSize({width:980,height:820});try{await child.waitForFunction(previous=>[...document.querySelectorAll('.wb-wave-plot svg')].find(svg=>svg.getBoundingClientRect().width>0)?.getAttribute('viewBox')!==previous,beforeResize.viewBox,{timeout:5000});}catch{throw Error('Reopened popup resize failed: '+JSON.stringify({before:beforeResize,after:await geometry()}));}qa.reopenedResize={before:beforeResize,after:await geometry()};await child.setViewportSize({width:1500,height:950});await rbTool('FFT / 频谱');check(await child.getByLabel('窗函数').inputValue()==='hann'&&await child.getByLabel('FFT 点数').inputValue()==='1024','Closing the window reset FFT settings');await rbTool('幅值分布');check(await child.getByRole('tab',{name:'累计分布 CDF',exact:true}).getAttribute('aria-selected')==='true','Closing the window reset CDF selection');return{draftPreserved:true,displayRange:qa.zoom,analysisSettingsPreserved:true,reopenedWindowResize:qa.reopenedResize};
  `);
  await step('History selections freeze original observations without rewriting the active test',`
  await tab('观察波形');await parent.getByLabel('观察波形 1 名称',{exact:true}).fill('QA 新输出名称');await tab('分析');for(const kind of ['OP','DC','TRAN'])await parent.getByLabel('启用 '+kind,{exact:true}).uncheck();await parent.getByLabel('启用 AC',{exact:true}).check();
- const response=parent.waitForResponse(r=>r.url().endsWith('/api/schematic')&&r.request().method()==='POST');await parent.getByRole('button',{name:'运行启用分析',exact:true}).click();const reply=await response;check(reply.ok(),'Real AC failed');qa.latest=await reply.json();let child=await resultPage();await child.getByText(/AC ·/).first().waitFor();check((await childPages()).length===1,'Another analysis spawned another result window');
+ const response=parent.waitForResponse(r=>r.url().endsWith('/api/schematic')&&r.request().method()==='POST');await parent.getByRole('button',{name:'运行当前测试',exact:true}).click();const reply=await response;check(reply.ok(),'Real AC failed');qa.latest=await reply.json();let child=await resultPage();await child.getByText(/AC ·/).first().waitFor();check((await childPages()).length===1,'Another analysis spawned another result window');
  await child.locator('[data-result-run="'+qa.firstRunId+'"]').click();await rbTool('Plot 波形');await child.locator('.wb-trace-legend').getByRole('button',{name:'QA 输出电压',exact:true}).waitFor();check(!await child.locator('.wb-trace-legend').getByRole('button',{name:'QA 新输出名称',exact:true}).count(),'Current output names contaminated the saved run');check(!await child.getByRole('checkbox',{name:'跟随最新结果',exact:true}).isChecked(),'Selecting history did not pause following');
  await child.getByRole('button',{name:'绘制 V(n1)',exact:true}).click();await child.locator('.wb-trace-legend').getByRole('button',{name:'V(n1)',exact:true}).waitFor();
  await tab('观察波形');check(await parent.getByLabel('观察波形 1 名称',{exact:true}).inputValue()==='QA 新输出名称','Historical signal inspection overwrote the active setup');check(await parent.locator('[data-observation-id]').count()===2,'Temporary historical probe modified active outputs');
@@ -140,15 +193,15 @@ try{
  `);
  await step('A failed rerun shows its own log and keeps the successful waveform',`
  let child=await resultPage();const latest=child.locator('[data-result-run]').filter({hasText:'AC'}).first();await latest.click();await rbTool('Plot 波形');const contextBefore=await child.locator('.rb-context>span').nth(1).innerText();
- await parent.route('**/api/schematic',route=>route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:'受控结果窗口失败',log:'RESULT_BROWSER_EXPECTED_FAILURE',provenance:qa.latest.provenance})}));
- await view('仿真设置');await parent.getByRole('button',{name:'运行启用分析',exact:true}).click();await child.getByRole('alert').filter({hasText:'受控结果窗口失败'}).waitFor();await rbTool('Plot 波形');await child.locator('.wb-wave-plot:visible [data-wave-trace]').first().waitFor();check(await child.locator('.rb-context>span').nth(1).innerText()===contextBefore,'Failure replaced the last successful result');
- await rbTool('网表与日志');await child.getByText(/RESULT_BROWSER_EXPECTED_FAILURE/).first().waitFor();check((await childPages()).length===1,'Failure spawned an extra popup');await parent.unroute('**/api/schematic');await child.screenshot({path:artifacts+'/result-failure-log.png'});return{oldResultPreserved:true,newFailureLog:true,popupCount:1};
+ await parent.route('**/api/schematic',route=>route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:'受控结果窗口失败',log:'RESULT_BROWSER_EXPECTED_FAILURE',stage:'solve',netlist:'* FAILED_DECK_ONLY',provenance:qa.latest.provenance})}));
+ await view('仿真设置');await parent.getByRole('button',{name:'运行当前测试',exact:true}).click();await child.getByRole('alert').filter({hasText:'受控结果窗口失败'}).waitFor();await rbTool('Plot 波形');await child.locator('.wb-wave-plot:visible [data-wave-trace]').first().waitFor();check(await child.locator('.rb-context>span').nth(1).innerText()===contextBefore,'Failure replaced the last successful result');
+ await rbTool('网表与日志');await child.getByText(/RESULT_BROWSER_EXPECTED_FAILURE/).first().waitFor();check(await child.locator('.rb-raw .attempt-evidence pre').innerText()==='* FAILED_DECK_ONLY'&&!(await child.locator('.rb-raw').innerText()).includes('Signal Lab graphical schematic'),'Failure mixed with retained success deck');check((await childPages()).length===1,'Failure spawned an extra popup');await parent.unroute('**/api/schematic');await child.screenshot({path:artifacts+'/result-failure-log.png'});return{oldResultPreserved:true,newFailureLog:true,popupCount:1};
  `);
  await step('Refreshing the parent cleans up its result window and restores saved observations',`
  const child=await resultPage();await view('仿真设置');await parent.locator('.wb-tabs').getByRole('tab',{name:/^运行历史/}).click();await parent.getByText('运行历史已保存到本机。',{exact:true}).waitFor();const posts=qa.posts;
  const closed=child.waitForEvent('close',{timeout:7000});await parent.reload();await closed;await parent.getByRole('heading',{name:'电路工作台',exact:true}).waitFor();check(!(await childPages()).length,'An orphaned result window survived parent reload');
  await tab('观察波形');check(await parent.getByLabel('观察波形 1 名称',{exact:true}).inputValue()==='QA 新输出名称','Observation config did not survive reload');check(qa.posts===posts,'Reload silently reran the solver');
- await view('Plot 波形');const reopened=await resultPage();await reopened.getByRole('region',{name:'结果浏览器',exact:true}).waitFor();await reopened.locator('[data-result-run="'+qa.firstRunId+'"]').click();await rbTool('计算器');await reopened.locator('[data-calculation]').filter({hasText:'QA 独立差分 RMS'}).waitFor();check(!qa.pageErrors.length,qa.pageErrors.join(';'));check(!qa.consoleErrors.length,qa.consoleErrors.join(';'));
+ await view('Plot 波形');const reopened=await resultPage();await reopened.getByRole('region',{name:'结果浏览器',exact:true}).waitFor();await rbTool('网表与日志');await reopened.locator('.rb-raw .attempt-evidence pre').filter({hasText:'FAILED_DECK_ONLY'}).waitFor();await reopened.getByText(/RESULT_BROWSER_EXPECTED_FAILURE/).first().waitFor();await reopened.locator('[data-result-run="'+qa.firstRunId+'"]').click();await rbTool('计算器');await reopened.locator('[data-calculation]').filter({hasText:'QA 独立差分 RMS'}).waitFor();check(!qa.pageErrors.length,qa.pageErrors.join(';'));check(!qa.consoleErrors.length,qa.consoleErrors.join(';'));
  await reopened.screenshot({path:artifacts+'/result-restored.png'});return{parentRefreshCleanedPopup:true,noAutomaticRerun:true,savedCalculationRestored:true,pageErrors:qa.pageErrors,consoleErrors:qa.consoleErrors};
  `);
  await step('An inaccessible popup cannot interrupt TRAN or leave a stale waveform',`
@@ -165,7 +218,7 @@ try{
   };
  });
  const posts=qa.posts,response=parent.waitForResponse(r=>r.url().endsWith('/api/schematic')&&r.request().method()==='POST',{timeout:10000});
- await parent.getByRole('button',{name:'运行启用分析',exact:true}).click();
+ await parent.getByRole('button',{name:'运行当前测试',exact:true}).click();
  const reply=await response;check(reply.ok(),'Popup error interrupted the solver');
  const result=await reply.json();
  check(result.engine==='ngspice'&&result.analysis.kind==='tran'&&result.originalPoints>1000&&result.originalPoints!==qa.first.originalPoints,'Missing fresh TRAN data');

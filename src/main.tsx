@@ -16,6 +16,11 @@ function App() {
   useEffect(() => {
     const update = (event: HashChangeEvent) => {
       const open = location.hash === '#workbench';
+      const previous = new URL(event.oldURL);
+      if(open!==(previous.hash==='#workbench')&&!window.dispatchEvent(new Event('signal-lab:leave-workspace',{cancelable:true}))){
+        history.replaceState(history.state,'',previous.href);
+        return;
+      }
       if (open) {
         const previousHash = new URL(event.oldURL).hash;
         if (previousHash !== '#workbench') previousCourse.current = previousHash || '#intro';

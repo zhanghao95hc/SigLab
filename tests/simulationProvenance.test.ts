@@ -64,7 +64,7 @@ test('version records survive circuit, run and course archive validation without
 
 test('replaying saved specifications retains the original settling protocol and blocks mixed-version retries', () => {
  const legacy={...provenance,measurementVersion:'signal-lab-measurements-v1'};
- assert.equal(provenance.measurementVersion,'signal-lab-measurements-v2');
+ assert.equal(provenance.measurementVersion,'signal-lab-measurements-v3');
  assert.equal(compatibleSimulationProvenance(legacy,provenance),false);
  const data=result(),setup=defaultExperiment(data.snapshot);
  data.rows.splice(1,0,[.90,...data.nodes.map(()=>.96)]);

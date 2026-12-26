@@ -104,7 +104,9 @@ internal static class Launcher
             {
                 var data = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(reader.ReadToEnd());
                 if (data == null || !data.ContainsKey("app") || Convert.ToString(data["app"]) != "signal-lab") return 0;
-                return data.ContainsKey("buildId") && Convert.ToString(data["buildId"]) == CourseBuild ? 1 : 2;
+                return data.ContainsKey("buildId") && Convert.ToString(data["buildId"]) == CourseBuild &&
+                    data.ContainsKey("webBuildId") && Convert.ToString(data["webBuildId"]) == CourseBuild &&
+                    data.ContainsKey("buildMatched") && true.Equals(data["buildMatched"]) ? 1 : 2;
             }
         } catch { return 0; }
     }

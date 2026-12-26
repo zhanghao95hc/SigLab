@@ -1,3 +1,7 @@
+import { TestNavigator } from './TestNavigator';
+import { testKinds, nominalTests, planTests, batchOnly } from '../testManager';
+import type { CircuitResult } from '../schematic';
+import { attemptEvidence } from '../attemptEvidence.ts';
 import { validateSimulationProvenance } from '../simulationProvenance';
 import { WorkbenchSpecs } from './WorkbenchSpecs';
 import { WorkbenchOutputSelection } from './WorkbenchOutputSelection';
@@ -5,9 +9,9 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Square, Download, Upload, Plus, Trash2, CheckCircle2, AlertCircle, Clock3 } from 'lucide-react';
 import { compileSchematic } from '../schematic';
 import type { Analysis, Schematic } from '../schematic';
-import { defaultExperiment, experimentJobs, nominalGraph, parameterTargets, schematicDesignKey, validateExperiment, validateTestbench, validateTestPresets, withExperimentOutputs } from '../workbenchExperiment';
+import { defaultExperiment, nominalGraph, parameterTargets, schematicDesignKey, validateExperiment, validateTestbench, validateTestPresets, withExperimentOutputs } from '../workbenchExperiment';
 import type { ExperimentSetup, WorkbenchRun } from '../workbenchExperiment';
-import { SimulationRequestError } from '../simulationRequest';
+import { SimulationRequestError, postSimulation } from '../simulationRequest';
 import { download } from '../storage';
 import { useSessionState, useStoredSessionState } from '../useSessionState';
 import { formatMosValue as fmt } from '../schematicMos';
@@ -32,7 +36,6 @@ type Props={hidden?:boolean;onShowPlot:()=>void;onPrepareRun?:()=>void;autoResul
 const WorkbenchMonteCarlo=lazy(()=>import('./WorkbenchMonteCarlo'));
 const WorkbenchNoise=lazy(()=>import('./WorkbenchNoise'));
 const WorkbenchPvt=lazy(()=>import('./WorkbenchPvt'));
-const tabs=['分析','观察波形','PVT 条件矩阵','噪声分析','设计变量','参数扫描','扫描结果','蒙特卡洛','测试工程','规格对照','运行历史'];
 type QueueItem={id:string;label:string;status:string;error?:string;metrics?:SweepMetric[]};
 export function WorkbenchSimulation(p:Props){
  const [tab,setTab]=useState('分析'),[message,setMessage]=useState(''),[binding,setBinding]=useState<Record<number,string>>({});
@@ -116,32 +119,38 @@ export function WorkbenchSimulation(p:Props){
   try{
    const {graph,setup}=sweepPointTestbench(report,row);
    p.onLoadPoint(graph,setup);
-   setMessage('已载入该扫描点。点击运行启用分析可重新生成原始波形和日志。');
+   setMessage('已载入该扫描点。点击运行当前测试可重新生成原始波形和日志。');
   }catch(error){setMessage((error as Error).message);}
  }
- async function run(){
+ const tests=nominalTests(p.setup,presets,designKey);
+ const kinds=testKinds(p.setup);
+ const totalJobs=tests.reduce((sum,t)=>sum+testKinds(t).length,0);
+ const nominal=!batchOnly(p.setup);
+ const finished=queue.filter(j=>!['等待','运行中'].includes(j.status)).length;
+ async function run(all=false){
   if(p.busy||mismatch||running.current||submitting)return;
   if(p.setup.monteCarlo?.enabled){void submitBatch('monte');return;}
   if(p.setup.sweep.enabled){void submitBatch('sweep');return;}
   running.current=true;
   try{
-   const plan=experimentJobs(p.graph,p.setup),setup=structuredClone(p.setup),outputs=setup.outputs;
+   const jobs=planTests(p.graph,all?tests:[p.setup]);
    p.onPrepareRun?.();
-   const slots=Math.min(parallelism,plan.jobs.length);
+   const slots=Math.min(parallelism,jobs.length);
    const solve=createSchematicSolver(slots);
-   setMessage(`已锁定启动快照，共 ${plan.jobs.length} 个任务，本批最多并行 ${slots} 个。`);
-   stop.current=false;p.onGraph(plan.nominal);p.onBusy(true);setQueue(plan.jobs.map(j=>({id:j.id,label:j.label,status:'等待'})));
-   await runSimulationBatch(plan.jobs,slots,()=>stop.current,async job=>{
+   setMessage(`已锁定启动快照，共 ${jobs.length} 个任务，本批最多并行 ${slots} 个。`);
+   stop.current=false;if(!all)p.onGraph(nominalGraph(p.graph,p.setup));p.onBusy(true);setQueue(jobs.map(j=>({id:j.id,label:j.label,status:'等待'})));
+   await runSimulationBatch(jobs,slots,()=>stop.current,async job=>{
     setQueue(v=>v.map(j=>j.id===job.id?{...j,status:'运行中'}:j));
-    const runId=crypto.randomUUID();
+    const runId=crypto.randomUUID(),{setup}=job;
     try{
-     const result=await solve(job.graph),metrics=measureSweepPoint(result,outputs);
+     const result=job.noise?await postSimulation<CircuitResult>('/api/schematic-noise',{graph:job.graph,config:job.noise}):await solve(job.graph);
+     const metrics=measureSweepPoint(result,setup.outputs);
      p.onRun({...(result.provenance?{provenance:result.provenance}:{}),id:runId,label:job.label,point:job.point,at:result.at,state:'done',result,setup});
      setQueue(v=>v.map(j=>j.id===job.id?{...j,status:'完成',metrics}:j));
     }catch(e){
      const error=(e instanceof Error?e.message:'仿真失败').slice(0,2000),log=e instanceof SimulationRequestError?e.log??'':error;
      const provenance=(e as {provenance?:unknown})?.provenance;
-     p.onRun({...(provenance===undefined?{}:{provenance:validateSimulationProvenance(provenance)}),id:runId,label:job.label,point:job.point,at:new Date().toISOString(),state:'failed',error,log,setup});
+     p.onRun({...(provenance===undefined?{}:{provenance:validateSimulationProvenance(provenance)}),id:runId,label:job.label,point:job.point,at:new Date().toISOString(),state:'failed',...attemptEvidence(e,job.graph,job.noise),error,log,setup});
      setQueue(v=>v.map(j=>j.id===job.id?{...j,status:'失败',error}:j));
     }
    });
@@ -152,18 +161,32 @@ export function WorkbenchSimulation(p:Props){
  }
  const field=(i:number,key:keyof Analysis,label:string)=><label key={key}>{label}<input aria-label={`${p.setup.analyses[i].analysis.kind.toUpperCase()} ${key}`} value={p.setup.analyses[i].analysis[key]} onChange={e=>analysis(i,{[key]:e.target.value})}/></label>;
  return <section hidden={p.hidden} className="sch-panel wb-simulation" id="workbench-simulation" aria-label="仿真控制台">
-  <header className="wb-section-header"><div><span className="sch-eyebrow">SIMULATION ENVIRONMENT</span><h2>仿真控制台</h2><p>命名测试条件，选择分析与变量，再运行独立求解队列。</p></div>{tab!=='PVT 条件矩阵'&&<div className="wb-run-actions"><button className="sch-run" disabled={p.busy||mismatch||submitting} onClick={()=>void run()}><Play size={16}/>{p.busy?'测试运行中…':p.setup.monteCarlo?.enabled?'运行蒙特卡洛批次':'运行启用分析'}</button><button disabled={!running.current&&(!currentBatch||currentBatch.state==='stopping')} onClick={()=>{if(running.current){stop.current=true;setMessage('已停止派发，等待已提交的求解结束。');}else if(currentBatch)void stopBatch(currentBatch.id);}}><Square size={14}/>停止队列</button></div>}</header>
+  <header className="test-command">
+   <div className="test-identity"><span className="sch-eyebrow">TEST · {tab}</span><h2 title={p.setup.name}>{p.setup.name||'未命名测试'}</h2></div>
+   <div className="test-summary"><strong>{kinds.join(' + ')||'未选分析'}</strong><span>{p.setup.temperature} °C · {p.setup.outputs.filter(o=>o.enabled).length} 项观察 · {nominal?'标称':p.setup.sweep.enabled?'扫描':'蒙特卡洛'}</span></div>
+   {tab!=='PVT 条件矩阵'&&tab!=='噪声分析'&&<div className="wb-run-actions">
+    <button className="sch-run" disabled={p.busy||mismatch||submitting} onClick={()=>void run()} title="运行当前配置中启用的分析或批次">
+     <Play size={15}/>{p.busy?'测试运行中…':p.setup.monteCarlo?.enabled?'运行蒙特卡洛批次':'运行当前测试'}
+    </button>
+    {nominal&&tests.length>1&&<button disabled={p.busy||mismatch||submitting} onClick={()=>void run(true)} title={tests.map(t=>t.name+' · '+testKinds(t).join('/')).join('\n')}>运行全部 {tests.length} 个测试</button>}
+    <button disabled={!running.current&&(!currentBatch||currentBatch.state==='stopping')} onClick={()=>{if(running.current){stop.current=true;setMessage('已停止派发，等待已提交的求解结束。');}else if(currentBatch)void stopBatch(currentBatch.id);}}><Square size={13}/>停止队列</button>
+   </div>}
+  </header>
   {mismatch&&tab!=='PVT 条件矩阵'&&<div className="wb-config-warning" role="alert"><strong>电路结构或节点命名已变化</strong><p>旧配置可能指向另一条同名网络。请新建测试，或检查变量绑定与输出节点后明确沿用。当前快捷仿真仍可使用。</p><div className="button-row"><button disabled={p.busy} onClick={()=>{p.onSetup(defaultExperiment(p.graph));setMessage('已为当前电路建立测试，分析跟随快捷配置。');}}>为当前电路新建测试</button><button disabled={p.busy} onClick={()=>{p.onSetup({...p.setup,designKey});setMessage('已明确沿用配置；请核对输出节点。运行前仍会验证全部变量绑定。');}}>核对后沿用配置</button></div></div>}
-  <p className="wb-history-status" role="status">{p.historyStatus}</p>
+  <div className="test-desk">
+   <TestNavigator tab={tab} change={setTab} designKey={designKey} busy={p.busy} presets={presets} current={p.setup}
+    counts={{'分析':enabled,'观察波形':p.setup.outputs.length,'设计变量':p.setup.variables.length,'运行历史':p.runs.length,'扫描结果':visibleReports.length,'测试工程':presets.length}}
+    load={s=>{p.onSetup(structuredClone(s));setTab(s.sweep.enabled?'参数扫描':s.monteCarlo?.enabled?'蒙特卡洛':'分析');setMessage('已载入 '+s.name);}}/>
+   <div className="test-detail">
   {managed.batches.length>0&&<div className="wb-active-batches" aria-label="后台批次">{(active.length?active:managed.batches.slice(0,1)).map(batch=><button key={batch.id} onClick={()=>showBatch(batch)}>{batch.kind==='pvt'?'PVT':batch.kind==='sweep'?'扫参':'蒙特卡洛'} · {batch.name} · {batchStateLabels[batch.state]} {batch.done}/{batch.total}</button>)}</div>}
   {managed.error&&<p className="wb-warning" role="status">{managed.error}</p>}
 
-  {tab!=='PVT 条件矩阵'&&<div className="wb-test-name"><label>测试名称<input aria-label="测试名称" value={p.setup.name} maxLength={100} onChange={e=>update({name:e.target.value})}/></label><label>标称温度 / °C<input aria-label="测试标称温度" value={p.setup.temperature} onChange={e=>update({temperature:e.target.value})}/></label><span>{enabled} 种分析 · {p.setup.monteCarlo?.enabled?'蒙特卡洛':p.setup.sweep.enabled?'扫描开启':'单点测试'} · LEVEL=1 教学模型</span></div>}
+  {(tab==='分析'||tab==='测试工程')&&<div className="wb-test-name"><label>测试名称<input aria-label="测试名称" value={p.setup.name} maxLength={100} onChange={e=>update({name:e.target.value})}/></label><label>标称温度 / °C<input aria-label="测试标称温度" value={p.setup.temperature} onChange={e=>update({temperature:e.target.value})}/></label><span>{enabled} 种分析 · {p.setup.monteCarlo?.enabled?'蒙特卡洛':p.setup.sweep.enabled?'扫描开启':'单点测试'} · LEVEL=1 教学模型</span></div>}
+  {tab==='分析'&&p.setup.noise&&<p className="wb-message">当前测试包含 NOISE 分析，使用已保存的噪声条件。<button onClick={()=>update({noise:undefined})}>移除 NOISE</button></p>}
   <div className="wb-parallel"><label>并行任务数<select aria-label="并行任务数" value={parallelPreference} onChange={e=>setParallelPreference(Number(e.target.value))} disabled={p.busy}>
    <option value={0}>自动</option><option value={1}>1（串行）</option>
    {Array.from({length:maxParallelSimulations-1},(_,i)=>i+2).map(n=><option value={n} key={n} disabled={n>(p.solverSlots??1)&&n!==parallelPreference}>{n}</option>)}
   </select></label><span>{p.solverSlots?`本批最多 ${parallelism} 项 · 本机共享 ${p.solverSlots} 个 ngspice 求解名额`:'检测到本地引擎容量前按 1 项运行'}</span></div>
-  <div className="wb-tabs" role="tablist" aria-label="仿真控制台内容">{tabs.map(t=><button key={t} role="tab" aria-selected={tab===t} onClick={()=>setTab(t)}>{t}{t==='运行历史'&&p.runs.length?` · ${p.runs.length}`:''}</button>)}</div>
   <div role="tabpanel" aria-label={tab} className="wb-tab-content">
   {tab==='观察波形'&&<WorkbenchOutputSelection outputs={p.setup.outputs} nodes={observationSignals.nodes} mosPaths={observationSignals.mosPaths} sources={p.graph.devices.filter(d=>d.kind==='V').map(d=>d.id)} disabled={mismatch||p.busy} onOutputs={outputs=>p.onSetup(withExperimentOutputs(p.setup,outputs))} onShowPlot={p.onShowPlot} autoResults={p.autoResults} onAutoResults={p.onAutoResults}/>}
   {tab==='分析'&&<div className="wb-observation-shortcut"><span>观察波形 · {p.setup.outputs.filter(o=>o.enabled).length} 项启用{!p.setup.outputs.length?'（尚未指定显式列表）':''}</span><button onClick={()=>setTab('观察波形')}>配置要观察的波形</button></div>}
@@ -185,5 +208,12 @@ export function WorkbenchSimulation(p:Props){
   </div>
   {message&&<p className="wb-message" role="status">{message}</p>}
   {queue.length>0&&<details className="wb-queue" open={p.busy}><summary><Clock3 size={15}/>任务队列 · {queue.filter(j=>['完成','失败','已停止'].includes(j.status)).length} / {queue.length}</summary><p>队列保留所有点的启动时指标；原始波形历史受容量限制。修改输出后，需重跑队列才能更新此汇总。</p><button disabled={!queue.some(j=>j.metrics?.length)} onClick={()=>{const csv=(v:unknown)=>'"'+String(typeof v==='string'&&/^[=+@\-]/.test(v)?"'"+v:v??'').replaceAll('"','""')+'"';download('workbench-sweep-measurements.csv',['task,task_status,output,expression,measure,value,unit,lower,upper,goal_status',...queue.flatMap(j=>j.metrics?.length?j.metrics.map(m=>[j.label,j.status,m.label,m.expression,m.measure,m.value,m.unit,m.lower,m.upper,m.status].map(csv).join(',')):[[j.label,j.status,'','','','','','','',j.error||''].map(csv).join(',')])].join('\n'),'text/csv;charset=utf-8');}}>导出队列指标 CSV</button><div className="wb-queue-grid">{queue.map(j=><div key={j.id} data-status={j.status}><span>{j.label}</span><strong>{j.status}</strong>{j.metrics&&<small className="wb-queue-metrics">{j.metrics.map(m=>`${m.label} ${fmt(m.value,m.unit)} · ${({pass:'通过',fail:'未通过',info:'未设目标',unavailable:'不可用'})[m.status]}`).join(' / ')}</small>}{j.error&&<small>{j.error}</small>}</div>)}</div></details>}
+   </div>
+  </div>
+  <footer className="test-footer">
+   <span>{p.busy?'运行中':mismatch?'待检查':queue.length?'队列 '+finished+' / '+queue.length:'就绪'}</span>
+   <span>{nominal?tests.length+' 个标称测试 · '+totalJobs+' 次求解':'批次独立运行'} · 并行上限 {parallelism}</span>
+   <span className="wb-history-status" role="status">{p.historyStatus}</span>
+  </footer>
  </section>;
 }

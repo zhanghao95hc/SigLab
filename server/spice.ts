@@ -22,6 +22,8 @@ const root = path.resolve(import.meta.dirname, '..');
 // Installed bundles can be read-only, so the launcher can supply a writable scratch directory.
 export const spiceRuntime = path.resolve(process.env.SIGNAL_LAB_RUNTIME || path.join(root, '.runtime'));
 export class SpiceSimulationError extends Error {
+  stage?:import('../src/attemptEvidence.ts').FailureStage;
+  netlist?:string;
   readonly log: string;
   constructor(message: string, log: string) { super(message); this.name = 'SpiceSimulationError'; this.log = log; }
 }

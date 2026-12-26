@@ -1,0 +1,23 @@
+.principle-guide .guide-observation[data-complex=true]{grid-template-columns:minmax(0,1fr);gap:14px}
+.guide-canvas{min-width:0}
+.diagram-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px 8px;background:var(--surface-raised);border:1px solid var(--line);border-radius:5px 5px 0 0}
+.diagram-controls button{padding:5px 9px;gap:5px;font-size:13px;min-height:31px}
+.diagram-controls output{font:13px Consolas,monospace;min-width:92px;text-align:center;color:var(--accent)}
+.diagram-controls span{font-size:12px;color:var(--muted);margin-left:auto}
+.diagram-reading:not(:empty){background:var(--canvas);color:var(--text);font:14px/1.65 Consolas,'Microsoft YaHei',monospace;border-left:3px solid var(--accent);padding:6px 10px;overflow-wrap:anywhere}
+.guide-canvas:not([data-level="0"]) svg[data-zoomable]{cursor:grab;touch-action:none;user-select:none}
+.guide-canvas:not([data-level="0"]) svg[data-zoomable]:active{cursor:grabbing}
+.guide-canvas :is(.mos-canvas-scroll,.unit-canvas,.cmfb-canvas){border:1px solid var(--line);border-radius:0;margin:0;background-color:#0b1424}
+.guide-canvas[data-level="0"] .mos-schematic :is(.mos-pin,.mos-type),
+.guide-canvas:is([data-level="0"],[data-level="1"]) svg .course-mos-dim{display:none}
+.guide-canvas[data-level="0"] svg text.mos-name{font-size:16px}
+.guide-canvas .mos-device[data-related=true] .mos-hit{fill:#64ead419;stroke:#64ead4;stroke-width:1.6;stroke-dasharray:5 3}
+.guide-canvas .mos-device.selected .mos-hit{fill:#b5a2ff26;stroke:#b5a2ff;stroke-width:2.4;stroke-dasharray:none}
+.guide-canvas[data-zone=feedback] .cmfb-path{stroke:#ffbd78;stroke-width:3}
+.guide-canvas[data-zone=feedback] .mos-compensation{stroke:#64ead4;stroke-width:3}
+.guide-explanation{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 0}
+.guide-explanation>div{padding:10px 14px;background:var(--surface-raised);border-left:2px solid var(--accent);line-height:1.8;font-size:16px}
+.guide-explanation>div+div{border-color:var(--trace-blue)}
+.guide-explanation b{display:block;font-size:13px;color:var(--muted)}
+.guide-observation[data-complex=true] .guide-key-waveform{width:100%}
+@media(max-width:780px){.diagram-controls span{display:none}.diagram-controls button{padding:4px 6px}.guide-explanation{grid-template-columns:minmax(0,1fr)}}

@@ -1,4 +1,5 @@
 import { validatePerformanceReading } from './foldedPerformanceContent.ts';
+import { trackTemplatesKey,readTemplates } from './waveTracks.ts';
 import { resultBrowserSettingsKey,validateResultBrowserSettings } from './resultBrowserSettings.ts';
 import { validateCourseMeasurementSettings } from './courseMeasurementSettings.ts';
 import { validateCoursePresetSelection } from './courseValidation.ts';
@@ -49,6 +50,7 @@ const object=(v:unknown)=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Er
 const boundedMap=(v:unknown,check:(v:unknown)=>boolean)=>{const r=object(v);if(Object.keys(r).some(k=>!lessonIds.includes(k as typeof lessonIds[number]))||Object.values(r).some(v=>!check(v)))throw Error('章节数据无效');return r;};
 const rules:Record<string,Validator>={
  [resultBrowserSettingsKey]:validateResultBrowserSettings,
+ [trackTemplatesKey]:readTemplates,
  [acquisitionEvidenceKey]:validateAcquisitionEvidence,
  [physicalSampleLibraryKey]:validatePhysicalSampleLibrary,
  'folded-performance-config-v1':validatePerformanceConfig,
@@ -98,10 +100,39 @@ export async function exportProjectBackup(storage:StorageAccess,includeResults:b
  return{...data,results,workbench,monteCarlo,sweepReports};
 }
 export async function importProjectBackup(raw:unknown,storage:StorageAccess){
- const snapshot=validateProjectBackup(raw),prior=new Map(Object.keys(rules).map(key=>[key,storage.getItem('signal-lab:'+key)]));
+ return applyProjectBackup(validateProjectBackup(raw),storage,false);
+}
+async function applyProjectBackup(snapshot:ProjectBackup,storage:StorageAccess,rollback:boolean){
  await Promise.all([flushArchive(),flushWorkbenchHistory(),flushMonteReports(),flushSweepReports()]);
- try{for(const key of Object.keys(rules)){if(Object.hasOwn(snapshot.settings,key))storage.setItem('signal-lab:'+key,JSON.stringify(snapshot.settings[key]));else storage.removeItem('signal-lab:'+key);}if(snapshot.workbench||snapshot.monteCarlo||snapshot.sweepReports)await replaceSimulationBackup(snapshot.results,snapshot.workbench??await readWorkbenchHistory(),snapshot.monteCarlo,snapshot.sweepReports);else if(snapshot.results.length)await replaceResultArchive(snapshot.results);}
- catch(error){for(const [key,value]of prior){try{if(value===null)storage.removeItem('signal-lab:'+key);else storage.setItem('signal-lab:'+key,value);}catch{}}throw error;}
+ const prior=new Map(Object.keys(rules).map(key=>[key,storage.getItem('signal-lab:'+key)]));
+ const changed:string[]=[];
+ try{
+  for(const [key,original] of prior){
+   const present=Object.hasOwn(snapshot.settings,key);
+   // Old exports never specified layouts. Preserve the local library on import,
+   // but an internal rollback must restore the exact absence of a key.
+   if(!present&&key===trackTemplatesKey&&!rollback)continue;
+   const next=present?JSON.stringify(snapshot.settings[key]):null;
+   if(original===next)continue;
+   if(next===null)storage.removeItem('signal-lab:'+key);
+   else storage.setItem('signal-lab:'+key,next);
+   changed.push(key);
+  }
+  if(snapshot.workbench||snapshot.monteCarlo||snapshot.sweepReports){
+   await replaceSimulationBackup(snapshot.results,snapshot.workbench??await readWorkbenchHistory(),snapshot.monteCarlo,snapshot.sweepReports);
+  }else if(snapshot.results.length)await replaceResultArchive(snapshot.results);
+ }catch(error){
+  let failed=false;
+  for(const key of changed.reverse()){
+   const value=prior.get(key)!;
+   try{
+    if(value===null)storage.removeItem('signal-lab:'+key);
+    else storage.setItem('signal-lab:'+key,value);
+   }catch{failed=true;}
+  }
+  if(failed)throw Error('恢复未完成，部分原设置未能写回。请保留原备份文件。');
+  throw error;
+ }
  return snapshot;
 }
 
@@ -135,7 +166,7 @@ export async function restoreCompleteProjectBackup(preview:ProjectArchivePreview
   }
  }catch(error){
   if(error instanceof ProjectArchiveRestoreUncertain)throw error;
-  try{await importProjectBackup(previous,storage);}
+  try{await applyProjectBackup(previous,storage,true);}
   catch{throw Error('恢复未完成，浏览器数据回滚失败。请保留原备份文件并重新导入。');}
   throw error;
  }

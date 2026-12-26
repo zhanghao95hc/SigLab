@@ -1,3 +1,4 @@
+import { readAttemptEvidence } from './attemptEvidence.ts';
 import { validateSimulationProvenance } from './simulationProvenance.ts';
 import { validateCalculations } from './waveCalculationSpec.ts';
 import { validateNoiseData } from './noise.ts';
@@ -28,7 +29,7 @@ export function validateCircuitResult(raw:unknown):CircuitResult{
 }
 export function validateWorkbenchHistory(raw:unknown):WorkbenchHistory{
  const h=object(raw);if(h.version!==1||!Array.isArray(h.runs)||h.runs.length>8)throw Error('工作台历史最多 8 条');const ids=new Set<string>();
- const runs=h.runs.map(v=>{const r=object(v),id=str(r.id),at=str(r.at);if(!id||ids.has(id)||!Number.isFinite(Date.parse(at))||!['done','failed'].includes(String(r.state)))throw Error('历史运行标识无效');ids.add(id);const run:WorkbenchRun={id,at,label:str(r.label,200),point:str(r.point,100),state:r.state as WorkbenchRun['state']};if(run.state==='done')run.result=validateCircuitResult(r.result);else{run.error=str(r.error,2000);run.log=str(r.log??'',1048576);}if(r.calculatorNotes!==undefined){
+ const runs=h.runs.map(v=>{const r=object(v),id=str(r.id),at=str(r.at);if(!id||ids.has(id)||!Number.isFinite(Date.parse(at))||!['done','failed'].includes(String(r.state)))throw Error('历史运行标识无效');ids.add(id);const run:WorkbenchRun={id,at,label:str(r.label,200),point:str(r.point,100),state:r.state as WorkbenchRun['state']};if(run.state==='done')run.result=validateCircuitResult(r.result);else{Object.assign(run,readAttemptEvidence(r));run.error=str(r.error,2000);run.log=str(r.log??'',1048576);}if(r.calculatorNotes!==undefined){
   const notes=object(r.calculatorNotes);
   if(!run.result||typeof notes.at!=='number'||!Number.isSafeInteger(notes.at)||notes.at<0)throw Error('运行快照的计算器记录无效');
   run.calculatorNotes={at:notes.at,definitions:validateCalculations(notes.definitions)};

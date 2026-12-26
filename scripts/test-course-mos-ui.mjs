@@ -38,6 +38,27 @@ try{
  await go('opamp','spice');await page.getByText('查看本次仿真电路',{exact:true}).click();const results=[];for(const [name,count]of [['普通 Miller',7],['Ahuja',10]]){await page.getByRole('button',{name,exact:true}).click();const data=await run(page.getByRole('button',{name:'运行当前 MOS',exact:true}),'/api/spice');const d=await inspect('M1');check(await d.getByLabel('工作点 MOS 实例').locator('option').count()===count,'Wrong topology');await gm(d,data.mosSnapshot.mosOperatingPoints.find(m=>m.path==='M1').values.gm);check((await d.locator('[data-mos-metric="vgs"] dd').innerText()).startsWith('-'),'PMOS voltage sign');results.push({name,mos:count});await closePopup();}
  await page.getByText('调节 W / L 与偏置电压',{exact:true}).click();await page.getByLabel('M1 / M2 输入对 W',{exact:true}).fill('24');await page.getByLabel('M1 / M2 输入对 W',{exact:true}).press('Tab');const stale=await inspect('M1');await stale.getByText(/电路已修改 · 上次工作点/).waitFor();await closePopup();const changed=await run(page.getByRole('button',{name:'运行当前 MOS',exact:true}),'/api/spice');check(changed.mosSnapshot.mosOperatingPoints.find(m=>m.path==='M1').device.values.w==='24u','Changed W not simulated');
  await page.getByRole('button',{name:'放大 / 对照管级图',exact:true}).click();const preview=page.getByRole('dialog',{name:'MOS 管级图预览',exact:true});await preview.waitFor();const d=await inspect('M8',preview);await gm(d,changed.mosSnapshot.mosOperatingPoints.find(m=>m.path==='M8').values.gm);check(await d.evaluate(e=>{const b=e.getBoundingClientRect();return e.contains(document.elementFromPoint(b.x+b.width/2,b.y+30));}),'Popup behind preview');await page.screenshot({path:artifacts+'/ahuja-enlarged.png'});await closePopup();check(await preview.isVisible(),'Closing MOS closed preview');await preview.getByRole('button',{name:'关闭弹窗',exact:true}).click();return{circuits:results,changedW:24,preview:true};`);
+ await step('Folded reading levels: step emphasis, zoom, actual OP and full-view reset',`
+ await go('folded');const canvas=page.locator('.guide-canvas').first(),diagram=canvas.locator('svg[data-zoomable]');
+ const full=await diagram.getAttribute('viewBox');
+ check(await canvas.locator('[data-related=true]').count()>=2,'No highlighted branch');
+ check(!await canvas.locator('.course-mos-dim').first().isVisible(),'Dimensions obscured the topology');
+ const selected=await canvas.locator('.mos-device.selected').first().getAttribute('data-course-mos');
+ const d=await inspect(selected,canvas);
+ const result=await run(d.getByRole('button',{name:'运行本图 SPICE · 读取工作点',exact:true}),'/api/folded');
+ await gm(d,result.mosSnapshot.mosOperatingPoints.find(m=>m.path===selected).values.gm);
+ await closePopup();await canvas.getByRole('button',{name:'定位器件',exact:true}).click();
+ check((await diagram.getAttribute('viewBox'))!==full,'Focus did not zoom to device');
+ const reading=canvas.locator('.diagram-reading');
+ check((await reading.innerText()).includes('W/L='),'Dimensions are missing');
+ await canvas.getByRole('button',{name:'放大一级',exact:true}).click();
+ const metrics=await reading.innerText();check(metrics.includes('gm ')&&metrics.includes('gds ')&&metrics.includes('饱和余量'),'Live OP is missing from the detailed view');
+ await canvas.getByRole('button',{name:'全图',exact:true}).click();
+ check(await diagram.getAttribute('viewBox')===full,'Full view did not restore the original drawing');
+ const panel=canvas.locator('..').locator('..');
+ check(await panel.evaluate(e=>{const w=e.querySelector('.guide-key-waveform'),c=e.querySelector('.guide-canvas');return w&&c&&w.getBoundingClientRect().top>=c.getBoundingClientRect().bottom;}),'The guide waveform must be below the circuit');
+ return {selected,metrics};
+ `);
  await step('Folded OTA: generated bias and five-MOS CMFB map to the active diagram',`
  await go('folded','spice');await page.getByText('查看 OTA 管级电路',{exact:true}).click();await page.getByLabel('主 OTA 偏置方式',{exact:true}).selectOption('generated');await page.getByLabel('共模误差放大器',{exact:true}).selectOption('mos');const data=await run(page.getByRole('button',{name:'运行折叠共源共栅 SPICE',exact:true}),'/api/folded');check(data.mosSnapshot.mosOperatingPoints.length===19,'Missing folded MOS');const d=await inspect('M1');check(!await d.locator('.sch-warning').count(),'Live folded diagram not bound to active bias modes');await gm(d,data.mosSnapshot.mosOperatingPoints.find(m=>m.path==='M1').values.gm);await page.screenshot({path:artifacts+'/folded-ota.png'});await closePopup();await page.getByText('查看 MOS 共模误差级与反馈极性',{exact:true}).click();const ea=await inspect('MEP1');await gm(ea,data.mosSnapshot.mosOperatingPoints.find(m=>m.path==='MEP1').values.gm);await page.screenshot({path:artifacts+'/folded-cmfb.png'});await closePopup();return{mos:19,core:true,ea:true};`);
  await step('Bias generators and startup: three gate biases, same-position devices, true long L',`

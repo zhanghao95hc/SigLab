@@ -1,3 +1,4 @@
+import { usesLegacyMeasurement } from './simulationProvenance.ts';
 import type { CircuitResult } from './schematic.ts';
 import { parseEngineering } from './schematic.ts';
 import { expressionWave } from './waveExpression.ts';
@@ -27,7 +28,10 @@ export function evaluateCalculation(result:CircuitResult,definition:CalcDefiniti
    if(Math.abs(lo-win.start)<=256*Number.EPSILON*Math.max(Math.abs(lo),Math.abs(win.start)))win.start=lo;
    if(Math.abs(hi-win.stop)<=256*Number.EPSILON*Math.max(Math.abs(hi),Math.abs(win.stop)))win.stop=hi;
   }
-  const points=clipWave(wave.points,win.start,win.stop,d.analysis==='ac');
+  // Before v3 the default window was sorted in ascending axis order.
+  const historical=usesLegacyMeasurement(result.provenance?.measurementVersion);
+  const inSolveOrder=!d.window&&d.metric==='last'&&!historical;
+  const points=inSolveOrder?wave.points:clipWave(wave.points,win.start,win.stop,d.analysis==='ac');
   out.window=win;out.metricUnit=wave.unit;
   if(points.some(p=>p.y===null))throw Error('窗口内含未定义样本，请检查分母、信号和显示单位。');
   if(d.metric==='integral'){
@@ -52,7 +56,7 @@ export function evaluateCalculation(result:CircuitResult,definition:CalcDefiniti
    const measured=measureWave(points,d.metric,d.analysis,d.metric==='bandwidth'?'dB':wave.unit);
    out.value=measured.value;out.metricUnit=measured.unit;out.message=measured.message;
    if(d.metric==='bandwidth'&&out.value!==null)out.marker=out.value;
-   if(d.metric==='last')out.marker=win.stop;
+   if(d.metric==='last')out.marker=points.at(-1)!.x;
   }
   if(out.value!==null&&!Number.isFinite(out.value))throw Error('运算结果超出数值范围。');
  }catch(e){out.value=null;out.message=(e as Error).message;}

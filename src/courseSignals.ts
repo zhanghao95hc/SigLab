@@ -6,7 +6,7 @@ import { sramModel } from './sram.ts';
 import { digitalModel } from './digital.ts';
 import { samplingSpectrum } from './samplingSpectrum.ts';
 import { architectureSpectrum } from './adcArchitectures.ts';
-import type { SimulationArchive } from './resultArchive.ts';
+import type { ArchiveSummary,SimulationArchive } from './resultArchive.ts';
 import type { CircuitResult } from './schematic.ts';
 import type { TimingWindow } from './workbenchTiming.ts';
 
@@ -17,11 +17,12 @@ export type CourseSignals = {
  fundamental?:number;fullScalePeak?:number;fidelity?:'raw'|'display';
  sampleRate?:number;
  steady?:boolean;
+ tone?:{mode:'follow'|'coherent'|'half-bin';requestedHz:number;actualHz:number;aliasHz:number;sampleRateHz:number;length:number;cycles:number};
 };
 function data(title:string,axis:CourseSignals['axis'],nodes:string[],rows:number[][],note:string):CourseSignals {
  return {id:'model',title,source:'模型',axis,nodes,rows,units:Object.fromEntries(nodes.map(n=>[n,'V'])),note,positive:nodes.at(-1)!};
 }
-export function courseModelSignals(lesson:LessonId,p:Params):CourseSignals {
+export function courseModelSignals(lesson:LessonId,p:Params,tone:import('./samplingSpectrum.ts').SpectrumTone='follow'):CourseSignals {
  if(lesson==='intro'){
   const tau=p.r*p.c*1e-9,end=Math.max(6*tau,p.measure*1.1e-6);
   return {...data('RC 阶跃','time',['IN','OUT'],Array.from({length:1025},(_,i)=>{const t=i*end/1024;return[t,p.amplitude,p.amplitude*(-Math.expm1(-t/tau))];}),
@@ -56,9 +57,9 @@ export function courseModelSignals(lesson:LessonId,p:Params):CourseSignals {
    '1 kHz 确定性多项式波形。频域随机噪声预算另见噪声实验。'),fundamental:1000,fullScalePeak:p.gain*.1,steady:true};
  }
  if(lesson==='sampling'){
-  const m=samplingSpectrum(p,1024,'rect','coherent','continuous'),fs=p.fs*1000;
+  const m=samplingSpectrum(p,1024,'rect',tone,'continuous'),fs=p.fs*1000;
   return {...data('连续跟踪相末采样序列','time',['IN','HOLD','ERROR'],Array.from({length:m.n},(_,i)=>[i/fs,.5+m.input[i],.5+m.acquired[i],m.acquired[i]-m.input[i]]),
-   '连续正弦跟踪的周期稳态解析解。此数据仅包含相末样本；边沿窗口可选择真实 SPICE 时钟。'),positive:'HOLD',fundamental:m.alias*1000,fullScalePeak:.5,sampleRate:fs,steady:true};
+   '连续正弦跟踪的周期稳态解析解。此数据仅包含相末样本；边沿窗口可选择真实 SPICE 时钟。'),tone:{mode:tone,requestedHz:p.fin*1000,actualHz:m.frequency*1000,aliasHz:m.alias*1000,sampleRateHz:fs,length:m.n,cycles:m.cycles},positive:'HOLD',fundamental:m.alias*1000,fullScalePeak:.5,sampleRate:fs,steady:true};
  }
  if(lesson==='comparator'){
   const m=extraModel(lesson,p),v=m.views.find(v=>v.id==='regeneration')!.series.at(-1)!;
@@ -103,6 +104,23 @@ export function circuitSignals(c:CircuitResult,id:string,title:string):CourseSig
 }
 export function archivedCourseSignals(lesson:LessonId,entry:SimulationArchive):CourseSignals|null {
  try{return parseArchivedCourseSignals(lesson,entry);}catch{return null;}
+}
+// Keep the directory prefilter aligned with parseArchivedCourseSignals below.
+// Noise sources also feed the joint acquisition budget in two lessons.
+export function courseArchiveRelevant(lesson:LessonId,row:ArchiveSummary){
+ switch(row.endpoint){
+  case '/api/course-validation':
+  case '/api/spice': return row.lesson===lesson;
+  case '/api/folded-performance':
+  case '/api/schematic-noise': return lesson==='folded'||lesson==='noise';
+  case '/api/schematic': return lesson==='folded'||lesson==='sampling'||lesson==='sram';
+  case '/api/cmfb':
+  case '/api/sampling-continuous': return lesson==='sampling';
+  case '/api/sram': return lesson==='sram';
+  case '/api/digital': return lesson==='digital';
+  case '/api/folded': return lesson==='folded';
+  default:return false;
+ }
 }
 export function archivedCourseSignalSets(lesson:LessonId,entry:SimulationArchive):CourseSignals[] {
  const main=archivedCourseSignals(lesson,entry);

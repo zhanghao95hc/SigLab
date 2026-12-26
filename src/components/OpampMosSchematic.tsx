@@ -2,7 +2,9 @@
 import { useSessionState } from '../useSessionState';
 import type { MosNumerics } from '../mosNumerics';
 import type { MosStimulus } from '../mosStimulus';
-import { useId, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { DiagramDetail } from './GuideCanvas';
+import { useId, useState, useContext } from 'react';
 import { Download, Maximize2 } from 'lucide-react';
 import type { MosDesign } from '../mosDesign';
 import type { Params } from '../models';
@@ -12,18 +14,24 @@ import type { MosDevice } from '../opampMos';
 import { download } from '../storage';
 import { CircuitViewer } from './CircuitViewer';
 import { CourseMosScope,useCourseMosContext } from './CourseMosScope';
-import { mosDimensions } from '../schematicMos';
+import { formatMosValue as fmt,mosPerformance,mosDimensions } from '../schematicMos';
 import { defaultMosStimulus } from '../mosStimulus';
 import { defaultMosNumerics } from '../mosNumerics';
 
 export function MosSymbol({ device: m, selected, onSelect }: { device: MosDevice; selected: boolean; onSelect: () => void }) {
   const scope=useCourseMosContext(),native=scope?.devices.get((scope.aliases[m.id]||m.id).toLowerCase()),label=native?.path||m.id;
   const dim=mosDimensions(native?.device||{id:m.id,kind:m.type,x:0,y:0,rotation:0,values:{w:`${m.w}u`,l:`${m.l??1}u`,nf:'1',m:'1'}});
+  const reader=useContext(DiagramDetail);
+  const op=reader&&selected&&reader.level===3?scope?.points?.find(row=>row.path===label):undefined;
   const select=()=>{onSelect();scope?.inspect(m.id);};
   const focused=selected||(native!==undefined&&scope?.active===native.path);
   const dimensionLeft=m.gateRight||m.id==='M6',dimensionX=m.x+(dimensionLeft?-28:28);
   const p = m.type === 'PMOS', dx = m.gateRight ? -28 : 28;
-  return <g className={`mos-device ${focused ? 'selected' : ''} ${m.id === 'M8' ? 'buffer-device' : ''}`} data-course-mos={label} role="button" tabIndex={0} aria-label={`查看 ${label} ${m.type} ${m.role}`} aria-pressed={focused} onClick={select} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } }}>
+  return <g className={`mos-device ${focused ? 'selected' : ''} ${m.id === 'M8' ? 'buffer-device' : ''}`} data-related={reader?.related.includes(m.id)} data-course-mos={label} role="button" tabIndex={0} aria-label={`查看 ${label} ${m.type} ${m.role}`} aria-pressed={focused} onClick={select} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } }}>
+    {reader?.target&&selected&&reader.level>=2&&createPortal(<div>
+      <strong>{label} · {m.role}</strong> {dim&&<> W/L={+((dim.w*1e6).toPrecision(4))}/{+((dim.l*1e6).toPrecision(4))} µm · nf={dim.nf} · m={dim.m}</>}
+      {reader.level===3&&(op?<div>DC · ID {fmt(op.values.id,'A')} · gm {fmt(op.values.gm,'S')} · gds {fmt(op.values.gds,'S')} · 饱和余量 {fmt(mosPerformance(op).margin,'V')} · {mosPerformance(op).region}</div>:<div>{native?'暂无匹配的直流工作点，点击器件可运行仿真。':'此图只提供拓扑示意。'}</div>)}
+     </div>,reader.target)}
     <rect className="mos-hit" x={m.x - 46} y={m.y - 36} width="110" height="73" rx="7"/>
     <g transform={`translate(${m.x} ${m.y}) scale(${m.gateRight ? -1 : 1} 1)`} className="mos-lines">
       <path d="M0-30v10h-5m0 40h5v10M-5-20v12m0 4v8m0 4v12M-18-22v44"/>

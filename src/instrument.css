@@ -1,0 +1,183 @@
+/* Shared by the schematic and the detached results document. */
+.sch-app,.result-browser-shell{
+ --tool-height:32px;--tool-size:13px;--tool-gap:8px;--scope-bg:#0b1424;--scope-active:#b5a2ff;--scope-grid:#2c3950;
+ color-scheme:dark;
+}
+:is(.sch-app,.result-browser-shell)[data-density=compact]{--tool-height:27px;--tool-gap:5px;--tool-size:12px}
+:is(.sch-app,.result-browser-shell)[data-density=comfortable]{--tool-height:39px;--tool-gap:12px;--tool-size:14px}
+:is(.sch-app,.result-browser-shell) :is(input,select,textarea){color-scheme:dark;accent-color:#64ead4}
+.result-browser-shell :is(input:not([type=range],[type=checkbox],[type=radio]),select,textarea),
+.sch-app .test-detail :is(input:not([type=range],[type=checkbox],[type=radio]),select,textarea){
+ color:#e2ebfa;background:#0c1526;border:1px solid #384967;border-radius:4px;
+ font-size:var(--tool-size);padding:5px 8px;min-width:0;max-width:100%;min-height:var(--tool-height);
+}
+:is(.sch-app,.result-browser-shell) :is(input:not([type=range]),td,output){font-family:Consolas,'Microsoft YaHei',monospace;font-variant-numeric:tabular-nums}
+:is(.sch-app,.result-browser-shell) :is(input,select,button,summary):focus-visible{outline:2px solid #64ead4;outline-offset:2px}
+:is(.sch-app,.result-browser-shell)[data-density] :is(.sch-toolbar,.wb-run-strip,.wb-tab-content,.rb-tools,.rb-content,.wb-drawing,.test-command) button{min-height:var(--tool-height);font-size:var(--tool-size)}
+.sch-app .sch-net-label:not(.selected,.net-highlight,[data-probe-side]) text{fill:var(--net-color);paint-order:stroke;stroke:#0b1424;stroke-width:2px;font-weight:600}
+.sch-app .sch-wire:not(.selected,.net-highlight,.probed,[data-probe-side])[data-label-net] .sch-wire-line{stroke:color-mix(in srgb,var(--net-color) 58%,#c8d9e7)}
+.sch-app .sch-wire.probed:not(.net-highlight,[data-probe-side]) .sch-wire-line{stroke:var(--net-color);stroke-width:3px}
+.sch-app .wb-simulation#workbench-simulation{padding:0;overflow:visible;border-radius:7px;background:#151d30;min-width:0}
+.test-command,.test-footer{display:flex;align-items:center;flex-wrap:wrap;gap:var(--tool-gap) 18px;padding:10px 16px;background:#182338}
+.test-command{border-bottom:1px solid #33425b;border-radius:7px 7px 0 0}
+.test-command .test-identity{flex:1 1 160px;min-width:0}
+.test-identity .sch-eyebrow{color:#a3bbdc;font:600 11px/1.2 Consolas,monospace;letter-spacing:.045em}
+.test-command .test-identity h2{font-size:16px!important;line-height:1.5!important;margin:1px 0!important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.test-command .test-summary{display:grid;font-size:12px;color:#b4c6e0}
+.test-summary strong{font:600 13px/1.5 Consolas,monospace;color:#7aebd9}
+.test-command .wb-run-actions button{min-height:var(--tool-height);font-size:var(--tool-size);padding:6px 11px;border-radius:5px}
+.test-desk{display:grid;grid-template-columns:184px minmax(0,1fr);min-width:0;align-items:stretch}
+.test-navigator{background:#10192b;min-width:0;border-right:1px solid #2e3c55;padding:6px 8px}
+.test-navigator .wb-tabs{margin:0;border:0;display:grid;gap:0;padding:0}
+.test-group,.test-library{display:grid;gap:2px;min-width:0}
+.test-navigator b{font-size:11px;letter-spacing:.09em;color:#92a8c5;line-height:1.3;padding:11px 9px 4px}
+.test-navigator .test-group [role=tab],.test-navigator .test-library button{display:flex;width:100%;justify-content:flex-start;gap:8px;margin:0;min-height:var(--tool-height);font-size:var(--tool-size);padding:5px 9px;color:#c8d5ea;border-radius:4px;border:1px solid transparent;background:none}
+.test-navigator .test-group [role=tab]:hover,.test-navigator .test-library button:hover{background:#1c2941}
+.test-navigator .test-group [role=tab][aria-selected=true]{color:#dddaff;background:#29274a;border-color:#574f83;box-shadow:inset 3px 0 #b5a2ff}
+.test-group small{margin-left:auto;font:12px Consolas;color:#b2c5dc}
+.test-library{border-top:1px solid #33425b;margin-top:10px}
+.test-navigator .test-library button{display:grid;grid-template-columns:minmax(0,1fr);text-align:left;gap:2px}
+.test-library button[aria-pressed=true] span{color:#64ead4}
+.test-library :is(span,small){text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.test-library small{color:#95abcb;font:11px Consolas,monospace}
+.test-detail{min-width:0;padding:12px 16px;overflow-wrap:anywhere}
+.test-detail .wb-parallel{display:flex;gap:10px;font-size:12px;align-items:center;margin:0 0 var(--tool-gap);flex-wrap:wrap;color:#a9bad3}
+.test-detail .wb-parallel label{display:flex;align-items:center;gap:var(--tool-gap);margin:0}
+.test-detail .wb-parallel select{width:100px}
+.test-detail .wb-test-name{padding:0 0 10px;background:none;border:0;margin:0}
+.test-detail .wb-tab-content{padding:var(--tool-gap) 0;min-width:0}
+.test-detail .wb-analysis-row{padding:10px}
+.test-detail .wb-active-batches{margin:0 0 8px}
+.sch-app .test-detail input[type=checkbox]{
+ width:16px;min-width:16px;height:16px;min-height:0;padding:0;margin:0;flex:none;vertical-align:middle;
+}
+.sch-app .test-detail .pvt-table [data-mismatch-condition] td:first-child{
+ text-align:left;white-space:nowrap;
+}
+.sch-app .test-detail .pvt-table [data-mismatch-condition] button{
+ display:inline-flex;vertical-align:middle;margin:0 0 0 8px;width:auto;
+}
+.test-footer{border-top:1px solid #33425b;font-size:12px;color:#b3c7df;padding:7px 16px;border-radius:0 0 7px 7px}
+.test-footer>span:first-child{color:#64ead4}
+.test-footer .wb-history-status{margin:0 0 0 auto;font-size:12px}
+@media(max-width:1030px){
+ .test-desk{grid-template-columns:minmax(0,1fr)}
+ .test-navigator{padding:5px 8px;border-right:0;border-bottom:1px solid #33425b}
+ .test-navigator .wb-tabs,.test-navigator .test-group,.test-library{display:flex;flex-wrap:nowrap;gap:4px}
+ .test-navigator .wb-tabs,.test-library{overflow-x:auto;scrollbar-width:thin;padding-bottom:3px}
+ .test-group{flex-shrink:0}.test-navigator b{display:none}
+ .test-navigator .test-group [role=tab],.test-navigator .test-library button{flex:none;width:auto;white-space:nowrap}
+ .test-navigator .test-library button{max-width:170px;display:flex;align-items:center}
+ .test-library{margin-top:3px}
+ .test-detail{padding:9px}
+ .test-command,.test-footer{padding:9px;gap:6px 12px}
+ .test-detail .wb-test-name{grid-template-columns:minmax(0,1fr) 110px}
+ .test-detail .wb-test-name>span{display:none}
+}
+@media(max-width:650px){
+ .test-command .wb-run-actions{gap:5px}.test-command .wb-run-actions button{font-size:12px;padding:5px 7px}
+ .test-command .test-summary{font-size:11px}.test-command .test-identity{flex-basis:110px}
+ .test-command .test-identity h2{font-size:14px!important}
+ .test-detail .wb-parallel>span{display:none}
+ .test-detail .wb-analysis-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .test-detail .wb-analysis-row>label:first-child{grid-column:1/-1}
+ .test-navigator .test-group [role=tab]{padding:5px 7px}
+ .test-footer .wb-history-status{margin-left:0}
+}
+.result-browser-shell .rb-header{padding:7px 14px;min-height:0}
+.result-browser-shell .rb-context{padding:5px 14px}
+.result-browser-shell .rb-tools{padding:8px 12px;gap:6px}
+.result-browser-shell .rb-tools button{min-height:var(--tool-height);padding:5px 10px;font-size:var(--tool-size)}
+.result-browser-shell .rb-signals button i{border-color:currentColor;background:none}
+.result-browser-shell .rb-signals button i.is-plotted{background:currentColor}
+.result-browser-shell .wb-waveforms[data-tool=plot]>.wb-result-context{padding:3px 0;margin:3px 0;min-height:0;border:0}
+.result-browser-shell .wb-waveforms[data-tool=plot] .wb-section-header{margin:0;align-items:center}
+.result-browser-shell .wb-waveforms[data-tool=plot] .wb-section-header :is(.sch-eyebrow,p){display:none}
+.result-browser-shell .wb-waveforms[data-tool=plot] .wb-section-header h2{font-size:15px!important;margin:0!important}
+.wave-rack{margin:9px 0;min-width:0}
+.rack-toolbar,.track-head,.rack-cursors,.trace-chip,.track-axis summary,.rack-templates summary,.rack-templates>div,.track-axis form{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rack-toolbar{gap:6px;margin-bottom:5px}
+.result-browser-shell .rack-toolbar>select { width:auto;max-width:100%;min-height:32px }
+.wave-rack :is(button,summary,select){font-size:var(--tool-size);border-radius:4px;cursor:pointer}
+.rack-toolbar button,.rack-templates summary,.track-axis summary{background:#19253b;border:1px solid #364665;color:#dce7ff;min-height:var(--tool-height);padding:4px 9px;margin:0}
+.rack-cursors{gap:1px}
+.rack-cursors button{font:600 13px Consolas;min-width:28px;padding:4px 6px}
+.wave-rack .rack-cursors button[aria-pressed=true],.wave-rack .trace-chip button[aria-pressed=true]{color:#71edd7;background:#173e45;border-color:#438e8a}
+.wave-rack details{margin:0;border:0;padding:0}
+.wave-rack details summary{list-style:none}
+.rack-templates[open],.track-axis[open]{flex-basis:100%}
+.rack-templates[open]>summary,.track-axis[open]>summary{width:fit-content}
+.rack-templates>div,.track-axis form{padding:10px;margin-top:4px;background:#141f36}
+.track-axis form label{display:grid;font-size:12px;gap:4px;max-width:140px}
+.track-axis form{align-items:end}
+.rack-hint,.wave-rack>small{font-size:12px!important;color:#9db2d1;margin:3px 0!important;line-height:1.6}
+.track{margin:8px 0;border:1px solid #34435e;background:#0b1424;min-width:0;border-radius:5px;scroll-margin-top:55px}
+.track[data-drop=true]{outline:2px dashed #64ead4;outline-offset:-2px}
+.track-head{padding:5px 7px;background:#141f34;gap:6px}
+.track-head>strong{font:600 12px/1.3 Consolas,'Microsoft YaHei',monospace;color:#b2c7e4;overflow-wrap:anywhere}
+.track-head .wb-trace-legend{display:flex;flex:1;flex-wrap:wrap;gap:4px;min-width:min(220px,100%);margin:0;padding:0}
+.track-head .trace-chip{flex-wrap:nowrap;gap:0;background:#0d1729;border-radius:4px;border:1px solid #2f405c;max-width:100%;min-width:0}
+.track-head .trace-chip button,.track-head .trace-chip select{color:#b4c5dc;font:12px/1.2 Consolas,'Microsoft YaHei',monospace;gap:4px;min-height:25px;border:0;margin:0;background:none;padding:3px 5px}
+.track-head .trace-chip button:first-child{cursor:grab;min-width:0;overflow-wrap:anywhere;color:#e5eefa}
+.track-head .trace-chip[data-hidden=true] button:first-child{opacity:.5;text-decoration:line-through}
+.track-head .trace-chip select{width:21px!important;height:24px;min-height:0!important;color:#b0c3df!important;padding:0!important;flex:none;text-indent:50px}
+.track-head .trace-chip option{text-indent:0;background:#162238;color:#dbe7ff}
+.track-head .trace-chip button:hover{color:white;background:#293955}
+.track .track-axis summary{font:12px Consolas,'Microsoft YaHei',monospace;min-height:26px;padding:3px 6px}
+.wave-rack .track .wb-wave-plot{border:0;background:transparent;margin:0;min-width:0;padding:4px}
+.track .wb-wave-plot .wb-wave-title{display:none}
+.wave-rack .track .wb-wave-plot svg{display:block;width:100%;max-width:none;min-width:0;height:auto;max-height:none;touch-action:pan-y}
+.track .wb-wave-plot svg text{pointer-events:none;font:12px Consolas,'Microsoft YaHei',monospace}
+.track .wb-wave-plot .grid-line{stroke:#263851;stroke-width:1;pointer-events:none}
+.track .wb-wave-plot .wb-cursor-marker,.track .wb-window-markers{pointer-events:none}
+.wave-rack .wb-cursor-table{overflow:auto;max-height:250px;margin-top:8px;scrollbar-width:thin}
+.wave-rack .wb-cursor-table table{min-width:0;border-collapse:separate;border-spacing:0}
+.wave-rack .wb-cursor-table :is(td,th){white-space:nowrap;padding:7px 10px;font-variant-numeric:tabular-nums}
+.wave-rack .wb-cursor-table th{position:sticky;top:0;z-index:1;background:#111b2e}
+.wave-rack .wb-cursor-table tr>:first-child{position:sticky;left:0;background:#111b2e;max-width:160px;overflow-wrap:anywhere;white-space:normal}
+.wave-rack .wb-cursor-table th:first-child{z-index:2}
+.wave-rack .wb-cursor-table [data-active=true]{color:#88f6e1;background:#173139}
+.wave-rack .wb-wave-plot .wave-unit{fill:#c9d7ee;font-weight:600}
+.wave-rack .rack-empty{padding:10px 12px;color:#c9d7ee;background:#101b2d;border-left:2px solid #7aebd9}
+.rack-position,.rack-position label{display:flex;align-items:center;gap:3px;margin:0}
+.rack-toolbar .rack-position{flex-wrap:wrap;min-width:0;padding-left:4px}
+.rack-toolbar .rack-position label{font:12px Consolas,monospace;color:#b8cbe5;gap:6px;flex-direction:row;margin:0 3px 0 0}
+.rack-position label strong{color:#78eed9}
+.result-browser-shell .rack-position input:not([type=range],[type=checkbox],[type=radio]){max-width:112px;min-height:var(--tool-height);padding:4px 6px;font:13px Consolas,monospace}
+.rack-position button{min-width:28px;padding:4px 6px}
+.rack-position [role=alert]{color:#ffb691;font-size:12px;flex-basis:100%}
+@media(max-width:560px){
+ .rack-toolbar .rack-position{order:3;flex-basis:100%;padding:0}
+ .rack-toolbar .rack-position button,.rack-toolbar .rack-cursors button{min-width:32px;min-height:34px}
+ .wave-rack .wb-cursor-table :is(th,td){font-size:11px;padding:6px 5px}
+ .wave-rack .wb-cursor-table tr>:first-child{max-width:80px}
+ .wave-rack .wb-cursor-table table[data-cursors="2"] td:not(:first-child){white-space:normal}
+}
+@media(max-width:560px){.wave-rack .rack-hint{display:none}.track-head .wb-trace-legend{order:2;flex-basis:100%}.track-head{justify-content:space-between}.result-browser-shell .rb-tools button{padding:4px 7px}}
+
+.sch-app .test-detail .wb-observation-policy{padding:8px 12px;margin:10px 0 14px;gap:8px 24px}
+.sch-app .test-detail .wb-observation-policy label{display:inline-flex;align-items:center;gap:8px;flex-direction:row;cursor:pointer;margin:0}
+.sch-app .test-detail .wb-observation-policy input[type=checkbox],.sch-app .test-detail .wb-observation-enable input[type=checkbox]{min-height:0;height:16px;width:16px;margin:0;padding:0;flex:none}
+.sch-app .test-detail .wb-observation-fieldset{padding:12px}
+.sch-app .test-detail .wb-observation-heading p{max-width:none;font-size:13px}
+.sch-app .test-detail .wb-observation-builder{align-items:end}
+.sch-app .test-detail .wb-observation-builder label{margin:0}
+.sch-app .test-detail .wb-observation-builder button{min-height:var(--tool-height);margin:0}
+.sch-app[data-pane=simulation] .wb-run-strip .wb-quick-run{background:#1c2740;color:#c6d6ed;border:1px solid #465571}
+.result-browser-shell .wb-waveforms[data-tool=plot] .wb-section-header{justify-content:start;gap:9px;flex-wrap:wrap;flex-direction:row}
+.rb-content .wb-section-header .wb-collapse-outputs{margin:0;font-size:12px;min-height:28px}
+.rb-content .wb-section-header .wb-run-actions{margin-left:auto}
+.result-browser-shell .rb-context {font-size:12px}
+.wave-rack .track-head .trace-chip button{min-height:24px;font-size:12px}
+.sch-app .test-detail .wb-observation-heading h3{font-size:16px}
+@media(max-width:680px){
+ .sch-app .test-detail .wb-observation-heading{gap:6px}
+ .sch-app .test-detail .wb-observation-heading p{display:none}
+ .sch-app .test-detail .wb-observation-policy{padding:8px 5px;margin:6px 0}
+ .sch-app .test-detail .wb-observation-fieldset{padding:8px}
+ .sch-app .test-detail .wb-observation-builder{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .sch-app .test-detail .wb-observation-builder button{grid-column:1/-1}
+ .result-browser-shell .rb-content{padding:7px}
+ .result-browser-shell .wb-run-actions{gap:4px}
+ .result-browser-shell .wb-run-actions button{font-size:11px;padding:4px 6px}
+}

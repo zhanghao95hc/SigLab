@@ -5,7 +5,8 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify, parseArgs } from 'node:util';
-import { buildId } from './src/buildInfo.ts';
+import { verifyBuildManifest } from './scripts/build-manifest.mjs';
+const { buildId } = verifyBuildManifest();
 
 const run = promisify(execFile);
 process.title = 'Signal Lab';
@@ -44,7 +45,7 @@ async function launch() {
   const port = Number(values.port);
   if (!/^\d+$/.test(values.port) || port < 1024 || port > 65535) throw Error('端口需要是 1024 到 65535 之间的整数。');
   const origin = `http://${host}:${port}`;
-  const matches = health => health?.app === 'signal-lab' && health.buildId === buildId;
+  const matches = health => health?.app === 'signal-lab' && health.buildId === buildId && health.webBuildId === buildId && health.buildMatched === true;
   if (await portInUse(port)) {
     const existing = await readHealth(origin);
     if (matches(existing)) return openCourse(origin);

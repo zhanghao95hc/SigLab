@@ -163,7 +163,8 @@ def package(inputs):
             for item in sorted((ROOT / name).rglob("*")):
                 if item.is_file():
                     write_entry(release, f"{resources}/{item.relative_to(ROOT).as_posix()}", item.read_bytes())
-        for name in ("package.json", "README.md"):
+        for name in ("package.json", "package-lock.json", "index.html", "tsconfig.json", "vite.config.ts",
+                     "scripts/build-info.mjs", "scripts/build-manifest.mjs", "README.md"):
             write_entry(release, f"{resources}/{name}", (ROOT / name).read_bytes())
         macos = ROOT / "scripts/desktop/macos"
         write_entry(release, f"{resources}/launch-macos.mjs", (macos / "launch-macos.mjs").read_bytes())

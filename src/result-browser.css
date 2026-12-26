@@ -2,8 +2,70 @@
 @media(max-width:800px){.rb-body{grid-template-columns:200px minmax(0,1fr)}.rb-header{flex-wrap:wrap;gap:8px}.rb-content{padding:10px}.rb-brand small{max-width:330px}.rb-context label{margin-left:0}.rb-content .wb-output-row{grid-template-columns:25px minmax(130px,1fr) minmax(100px,1fr)}.result-browser-embedded{inset:8px}.rb-tools{padding:8px}}
 @media(max-width:560px){.rb-body{display:flex;flex-direction:column}.rb-tree{max-height:190px;border-right:0;border-bottom:1px solid var(--rb-border);flex-shrink:0}.rb-runs{max-height:90px}.rb-tree details,.rb-tree-note,.rb-tree h3:nth-of-type(2),.rb-search{display:none}.rb-main{flex:1}.rb-window-actions button{font-size:10px;padding:5px 7px}.rb-brand strong{font-size:14px}.rb-brand small{max-width:290px}.rb-context{gap:6px;padding:7px 12px}.rb-tools button{font-size:11px;padding:5px 7px}.rb-content .wb-output-row{display:flex;flex-wrap:wrap}.rb-content .wb-output-row>label{flex:1;min-width:100px}.rb-content .wb-axis-controls{display:flex;flex-wrap:wrap}.rb-content .wb-axis-controls label{min-width:100px;flex:1}}
 .wb-result-inline{height:min(850px,84dvh);min-height:440px;min-width:0;border:1px solid var(--line);border-radius:5px;overflow:hidden;margin-top:12px}.wb-result-inline[hidden],.wb-workspace[data-mode=schematic]>.wb-result-inline{display:none}.wb-workspace[data-mode=waveforms]>.wb-result-inline{margin-top:0}.rb-content .rb-analysis-heading{font-size:17px;margin:0 0 12px}.rb-content .rb-range-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.rb-content .rb-range-tools label{font-size:12px;color:#adc4ce}.rb-content .rb-range-tools select{min-width:130px}.rb-content .rb-zoom-hint{font-size:11px;color:var(--muted)}.rb-content .wb-wave-plot svg{touch-action:none}.wb-result-inline .result-browser-shell{min-height:0}.wb-result-inline .rb-body{min-height:0}
-@media(min-width:1200px){.wb-workspace[data-mode=split]>.wb-result-inline{grid-column:3;grid-row:1;height:calc(100dvh - 160px);margin-top:0}.wb-workspace[data-mode=split]>.wb-result-inline .rb-body{grid-template-columns:1fr}.wb-workspace[data-mode=split]>.wb-result-inline .rb-tree{display:none}.wb-workspace[data-mode=split]>.wb-result-inline .rb-header{flex-wrap:wrap}}
+@media(min-width:1200px){.wb-workspace[data-mode=split]>.wb-result-inline{grid-column:3;grid-row:1;height:calc(100dvh - 160px);margin-top:0}.wb-workspace[data-mode=split]>.wb-result-inline .rb-header{flex-wrap:wrap}}
 .wb-result-inline>div{height:100%;min-height:0}
 .result-browser-shell input[type=checkbox]{width:14px!important;height:14px!important;min-width:14px!important;min-height:0!important;appearance:auto!important;padding:0!important;flex-shrink:0}
 .result-browser-shell .rb-context label{flex-direction:row;margin:0 0 0 auto}.result-browser-shell .rb-search{flex-direction:row;margin:0}@media(max-width:800px){.result-browser-shell .rb-context label{margin-left:0}}
 @media(max-width:560px){.rb-tree{max-height:240px}.rb-tree details,.rb-tree h3:nth-of-type(2),.rb-search{display:block}.rb-tree .rb-search{display:flex}.rb-tree .rb-signals{max-height:120px}.rb-tree .rb-tree-note{display:block}.rb-tree .rb-runs{max-height:72px}}
+
+.rb-context>span.rb-failed:first-child,.attempt-evidence h3{color:var(--danger)}
+.rb-context>span.rb-busy:first-child{color:var(--orange)}
+.attempt-evidence{border-left:3px solid var(--danger);padding:8px 14px;overflow-wrap:anywhere}
+.attempt-evidence pre{max-height:38vh;overflow:auto}
+.result-browser-shell { container:results / inline-size }
+.result-browser-shell .rb-brand { min-width:0;max-width:100% }
+.result-browser-shell .rb-brand>div { min-width:0 }
+.result-browser-shell .rb-tree :is(.rb-runs,.rb-signals) button { justify-content:flex-start;font-size:12px }
+.result-browser-shell .rb-tree .rb-search:focus-within { outline:2px solid var(--accent);outline-offset:1px }
+.result-browser-shell .rb-tree-note { font-size:12px }
+.result-browser-shell .rb-runs strong { font-size:12px }
+.result-browser-shell .rb-runs small { font-size:11px }
+.result-browser-shell .rb-context>span { overflow-wrap:anywhere }
+.result-browser-shell[data-compact=true] .rb-body { display:flex;flex-direction:column }
+.result-browser-shell[data-compact=true] .rb-main { flex:1 }
+.result-browser-shell[data-compact=true] .rb-tree:not([hidden]) {
+ display:block;max-height:none;flex:1;min-height:0;border:0;scrollbar-width:thin
+}
+.result-browser-shell[data-compact=true] .rb-tree:not([hidden])+.rb-main { display:none }
+.result-browser-shell[data-compact=true] .rb-tree .rb-signals { max-height:none }
+.result-browser-shell[data-compact=true] .rb-tree .rb-runs { max-height:135px }
+.result-browser-shell[data-compact=true] .rb-header { flex-wrap:wrap }
+.result-browser-shell[data-compact=true] .rb-brand small { max-width:100%;overflow:hidden }
+.result-browser-shell[data-compact=true] .rb-content .wb-output-row { display:flex;flex-wrap:wrap }
+.result-browser-shell[data-compact=true] .rb-content .wb-output-row>label { min-width:100px;flex:1 }
+@container results (max-width:560px){
+ .result-browser-shell .rb-tools { flex-wrap:nowrap;overflow-x:auto;gap:4px;padding:6px 7px;scrollbar-width:thin }
+ .result-browser-shell .rb-tools button { flex-shrink:0;white-space:nowrap;min-height:32px;gap:4px;font-size:12px }
+ .result-browser-shell .rb-header { padding:6px 8px;gap:6px }
+ .result-browser-shell .rb-brand { width:100% }
+ .result-browser-shell .rb-brand>div { display:flex;align-items:center;gap:8px }
+ .result-browser-shell .rb-brand strong { font-size:13px;white-space:nowrap }
+ .result-browser-shell .rb-brand small { margin:0;font-size:11px }
+ .result-browser-shell .rb-brand strong span { display:none }
+ .result-browser-shell .rb-window-actions { gap:4px;width:100%;justify-content:space-between }
+ .result-browser-shell .rb-window-actions button { font-size:12px;gap:3px;padding:4px 7px;min-height:32px }
+ .result-browser-shell .rb-context { padding:6px 8px;gap:4px }
+ .result-browser-shell .rb-context label { margin-left:auto }
+ .result-browser-shell .rb-context span:nth-child(2) { display:none }
+ .result-browser-shell .rb-content { padding:8px }
+ .result-browser-shell .rb-content .wb-section-header .wb-run-actions { justify-content:flex-start }
+ .result-browser-shell .rb-content .wb-section-header .wb-run-actions button { font-size:12px;padding:5px 7px }
+}
+.result-browser-shell :is(.rb-header,.rb-context,.rb-notice,.rb-tools) { flex-shrink:0 }
+@container results (min-width:720px) and (max-width:970px){
+ .result-browser-shell .rb-body:not(.is-tree-hidden) { grid-template-columns:clamp(184px,24cqi,226px) minmax(0,1fr) }
+ .result-browser-shell .rb-tools { gap:4px;padding:7px 8px }
+ .result-browser-shell .rb-tools button { font-size:12px;padding:6px 8px }
+ .result-browser-shell .rb-content { padding:10px }
+}
+@media(max-height:520px){
+ .result-browser-document .rb-header { min-height:0;padding:6px 10px;gap:6px }
+ .result-browser-document .rb-brand strong { font-size:13px }
+ .result-browser-document .rb-brand small { display:none }
+ .result-browser-document .rb-tools { flex-wrap:nowrap;overflow-x:auto;gap:4px;padding:5px 7px;scrollbar-width:thin }
+ .result-browser-document .rb-tools button { flex-shrink:0;white-space:nowrap;min-height:30px;gap:4px;font-size:12px }
+ .result-browser-document .rb-content { padding:8px }
+ .result-browser-document .result-browser-shell { min-height:0;overflow:auto }
+ .result-browser-document .rb-body { flex:none;min-height:280px;height:auto }
+ .result-browser-document .rb-content { overflow:visible }
+}

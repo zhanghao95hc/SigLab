@@ -1,29 +1,32 @@
 import { memo, useContext, useEffect, useId, useRef, useState } from 'react';
 import { LinkedPlotCursor } from './LinkedPlots';
 import type { Point } from '../models';
-import { displayWaveWindow, nearestWavePoint, waveMetadata } from '../waveDisplay';
+import type { WavePoint } from '../workbenchWaveforms';
+import { displayWaveWindow, nearestWavePoint, waveMetadata, wavePath } from '../waveDisplay';
 import { observeElementWidth } from '../observeElementWidth';
 export type Series = { label: string; color: string; points: Point[]; dashed?: boolean };
+type PlotSeries=Omit<Series,'points'>&{points:WavePoint[]};
 // Cursor movement does not change trace geometry. Keep long FFT paths out of that render work.
-const Trace = memo(function Trace({ trace, xmin, xmax, ymin, ymax, w, h }: { trace: Series; xmin: number; xmax: number; ymin: number; ymax: number; w: number; h: number }) {
+const Trace = memo(function Trace({ trace, xmin, xmax, ymin, ymax, w, h }: { trace: PlotSeries; xmin: number; xmax: number; ymin: number; ymax: number; w: number; h: number }) {
   const xx = (v: number) => 64 + (v - xmin) / Math.max(1e-12, xmax - xmin) * (w - 84);
   const yy = (v: number) => h - 43 - (v - ymin) / Math.max(1e-12, ymax - ymin) * (h - 59);
   const points=displayWaveWindow(trace.points,xmin,xmax);
-  return <g><path d={points.map((p, i) => `${i ? 'L' : 'M'}${xx(p.x).toFixed(2)},${yy(p.y).toFixed(2)}`).join(' ')} fill="none" stroke={trace.color} strokeWidth="2.2" strokeDasharray={trace.dashed ? '6 5' : undefined} vectorEffect="non-scaling-stroke"/>{trace.points.length <= 10 && <g fill={trace.color}>{trace.points.map((p, i) => <circle key={i} cx={xx(p.x)} cy={yy(p.y)} r="2.5"/>)}</g>}</g>;
+  return <g><path d={wavePath(points,xx,yy)} fill="none" strokeLinecap="round" stroke={trace.color} strokeWidth="2.2" strokeDasharray={trace.dashed ? '6 5' : undefined} vectorEffect="non-scaling-stroke"/>{trace.points.length <= 10 && <g fill={trace.color}>{trace.points.map((p, i) => p.y!==null&&<circle key={i} cx={xx(p.x)} cy={yy(p.y)} r="2.5"/>)}</g>}</g>;
 });
-export function Plot({ series, xLabel, yLabel, xDomain, yDomain, xTicks, yTicks, formatX, formatY, title, square = false, marker, highlightedLabel, measurementWindow }: { series: Series[]; xLabel: string; yLabel: string; xDomain?: [number, number]; yDomain?: [number, number]; xTicks?: number[]; yTicks?: number[]; formatX?: (v: number) => string; formatY?: (v: number) => string; title: string; square?: boolean; marker?: { x: number; label: string }; highlightedLabel?: string; measurementWindow?:{start:number;stop:number} }) {
+export function Plot({ series, xLabel, yLabel, xDomain, yDomain, xTicks, yTicks, formatX, formatY, title, square = false, marker, highlightedLabel, measurementWindow }: { series: PlotSeries[]; xLabel: string; yLabel: string; xDomain?: [number, number]; yDomain?: [number, number]; xTicks?: number[]; yTicks?: number[]; formatX?: (v: number) => string; formatY?: (v: number) => string; title: string; square?: boolean; marker?: { x: number; label: string }; highlightedLabel?: string; measurementWindow?:{start:number;stop:number} }) {
   const [hover, setHover] = useState<number | null>(null);
   const [localPinned, setPinned] = useState(false), [cursor, setCursor] = useState(.5);
   const linked = useContext(LinkedPlotCursor), shared = linked?.positions[xLabel];
   const pinned = linked ? shared !== undefined : localPinned;
   const cursorId = useId();
   const ref = useRef<HTMLDivElement>(null), [width, setWidth] = useState(760);
-  useEffect(() => observeElementWidth(ref.current,width=>setWidth(Math.round(width))), []);
   useEffect(() => { setPinned(false); setHover(null); setCursor(.5); }, [title]);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const s of series) { const bounds=waveMetadata(s.points);minX=Math.min(minX,bounds.minX);maxX=Math.max(maxX,bounds.maxX);minY=Math.min(minY,bounds.minY);maxY=Math.max(maxY,bounds.maxY); }
-  if (!Number.isFinite(minX)) return <p>暂无数据</p>;
-  const xmin = xDomain?.[0] ?? minX, xmax = xDomain?.[1] ?? maxX;
+  const ready=Number.isFinite(minX)&&Number.isFinite(minY);
+  useEffect(() => observeElementWidth(ref.current,width=>setWidth(Math.round(width))), [ready]);
+  if(!ready)return <p>暂无有效数据</p>;
+  const xmin = xDomain?.[0] ?? minX, xmax = xDomain?.[1] ?? (minX===maxX?minX+1:maxX);
   let ymin = yDomain?.[0] ?? minY, ymax = yDomain?.[1] ?? maxY;
   if (!yDomain) { const pad = Math.max((ymax - ymin) * .12, .01); ymin -= pad; ymax += pad; }
   const w = Math.max(280, Math.min(760, width)), l = 64, r = 20, top = 16, bottom = 43, h = square ? w - l - r + top + bottom : 228;
@@ -35,7 +38,8 @@ export function Plot({ series, xLabel, yLabel, xDomain, yDomain, xTicks, yTicks,
   const position = pinned ? (shared === undefined ? cursor : Math.max(0,Math.min(1,(shared-xmin)/(xmax-xmin)))) : hover;
   const hoverValue = position === null ? null : xmin + position * (xmax - xmin);
   const pin = (next: boolean, at = position ?? .5) => { setCursor(at); setPinned(next); setHover(null); linked?.update(xLabel,next ? xmin+at*(xmax-xmin) : null); };
-  const nearest = (points: Point[]) => nearestWavePoint(points,hoverValue!);
+  const nearest = (points: WavePoint[]) => nearestWavePoint(points,hoverValue!);
+  const readingY=(value:number|null)=>value===null?'缺失':(formatY||fmt)(value);
   const pointerPosition = (element: SVGSVGElement, clientX: number) => { const rect = element.getBoundingClientRect(); return Math.max(0, Math.min(1, ((clientX - rect.left) / rect.width * w - l) / (w - l - r))); };
   return <div className="plot-wrap" ref={ref}>
     <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={title} onPointerLeave={() => setHover(null)} onPointerMove={e => { if (!pinned && e.pointerType !== 'touch') setHover(pointerPosition(e.currentTarget, e.clientX)); }} onClick={e => pin(true,pointerPosition(e.currentTarget,e.clientX))}>
@@ -48,8 +52,8 @@ export function Plot({ series, xLabel, yLabel, xDomain, yDomain, xTicks, yTicks,
       <text x={(l + w - r) / 2} y={h - 3} textAnchor="middle">{xLabel}</text><text transform={`translate(14 ${(top + h - bottom) / 2}) rotate(-90)`} textAnchor="middle">{yLabel}</text>
       {hoverValue !== null && <line x1={xx(hoverValue)} x2={xx(hoverValue)} y1={top} y2={h - bottom} stroke="var(--trace-reference)" strokeDasharray="3 4"/>}
     </svg>
-    {!pinned && hoverValue !== null && <div className="plot-tooltip">近邻样本 · {series.filter(s => s.points.length).map(s => { const p = nearest(s.points); return `${s.label} (${(formatX || fmt)(p.x)}, ${(formatY || fmt)(p.y)})`; }).join(' / ')}</div>}
+    {!pinned && hoverValue !== null && <div className="plot-tooltip">近邻样本 · {series.filter(s => s.points.length).map(s => { const p = nearest(s.points); return `${s.label} (${(formatX || fmt)(p.x)}, ${readingY(p.y)})`; }).join(' / ')}</div>}
     <div className="plot-tools"><button aria-expanded={pinned} aria-controls={cursorId} onClick={() => pin(!pinned)}>{pinned ? '关闭读数游标' : '读数游标'}</button><span>{linked ? '同横轴曲线共享游标 · 方向键移动' : '点击曲线区域固定读数 · 展开后可用方向键移动'}</span></div>
-    {pinned && hoverValue !== null && <div className="plot-cursor" id={cursorId}><label htmlFor={`${cursorId}-slider`}>游标位置<span>{xLabel} {(formatX || fmt)(hoverValue)}</span></label><input id={`${cursorId}-slider`} aria-label={`${title}读数游标`} type="range" min="0" max="1000" step="1" value={Math.round((position ?? .5) * 1000)} aria-valuetext={`${xLabel} ${(formatX || fmt)(hoverValue)}`} onChange={e => pin(true,Number(e.target.value) / 1000)}/><div className="plot-readings">{series.filter(s => s.points.length).map(s => { const p = nearest(s.points); return <span key={s.label}><b style={{ color: s.color }}>{s.label}</b> {(formatY || fmt)(p.y)} <small>（近邻 {xLabel} {(formatX || fmt)(p.x)}）</small></span>; })}</div></div>}
+    {pinned && hoverValue !== null && <div className="plot-cursor" id={cursorId}><label htmlFor={`${cursorId}-slider`}>游标位置<span>{xLabel} {(formatX || fmt)(hoverValue)}</span></label><input id={`${cursorId}-slider`} aria-label={`${title}读数游标`} type="range" min="0" max="1000" step="1" value={Math.round((position ?? .5) * 1000)} aria-valuetext={`${xLabel} ${(formatX || fmt)(hoverValue)}`} onChange={e => pin(true,Number(e.target.value) / 1000)}/><div className="plot-readings">{series.filter(s => s.points.length).map(s => { const p = nearest(s.points); return <span key={s.label}><b style={{ color: s.color }}>{s.label}</b> {readingY(p.y)} <small>（近邻 {xLabel} {(formatX || fmt)(p.x)}）</small></span>; })}</div></div>}
   </div>;
 }

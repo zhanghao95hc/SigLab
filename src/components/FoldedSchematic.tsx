@@ -9,8 +9,10 @@ import { makeFoldedNetlist } from '../foldedNetlist';
 import type { Params } from '../models';
 import { foldedBias, foldedDevices } from '../folded';
 import { MosSymbol } from './OpampMosSchematic';
-import { useState } from 'react';
+import { DiagramDetail } from './GuideCanvas';
+import { useState,useContext } from 'react';
 function FoldedSchematicDrawing({params:p,selected,onSelect,cmfbMode='behavioral',biasMode='ideal'}:{params:Params;selected:string;onSelect:(id:string)=>void;cmfbMode?:FoldedCmfbMode;biasMode?:GeneratedBiasMode}) {
+  const reader=useContext(DiagramDetail);
   const b=foldedBias(p),picked=foldedDevices(p).find(d=>d.id===selected);
   return <><div className="mos-canvas-scroll" tabIndex={0} role="region" aria-label="全差分折叠共源共栅 MOS 电路画布"><svg className="mos-schematic" viewBox="0 0 1100 880" role="group" aria-label="11 管全差分 folded-cascode OTA 与连续时间共模反馈">
     <title>NMOS 输入、PMOS 折叠与级联下拉；电阻平均检测及共模误差级</title><desc>左输出 outn、右输出 outp；11 个晶体管端子与网表共用。相同偏压名连接同一网络。PMOS 体接 VDD，NMOS 体接 VSS。下方 EA 为反馈接口符号，其实现由当前仿真设置选择。</desc>
@@ -29,9 +31,16 @@ function FoldedSchematicDrawing({params:p,selected,onSelect,cmfbMode='behavioral
     <text x="120" y="337" className="mos-net-label">outn / Vout−</text><text x="820" y="337" className="mos-net-label">outp / Vout+</text>
     <text x="255" y="490" className="mos-small">nsL</text><text x="775" y="490" className="mos-small">nsR</text>
     <text x="515" y="365" className="mos-small">tail · Itail={p.tail} μA</text><text x="60" y="595" className="mos-small">CL={p.cl} pF / 端</text>
+    {reader?.zone==='kcl'&&<g className="guide-current" fill="#64ead4" pointerEvents="none">
+     <path d="M233 168h14l-7 12z M233 213h14l-7 12z M368 188v14l12-7z"/>
+     <text x="104" y="175">IB ↓ {p.branch} μA</text><text x="312" y="181">→ {p.tail/2} μA</text>
+     <text x="100" y="220">IF ↓ {p.branch-p.tail/2} μA</text>
+    </g>}
+    {reader?.zone==='swing'&&<g stroke="#ffbd78" strokeWidth={4} fill="none"><path d="M240 305v90M760 305v90"/></g>}
+    {reader?.zone==='bias'&&<path d="M215 195h50M215 485h50" stroke="#64ead4" strokeWidth={5}/>}
     {foldedDevices(p).map(d=><MosSymbol key={d.id} device={d} selected={selected===d.id} onSelect={()=>onSelect(d.id)}/>)}
     <text x="60" y="702" className="mos-stage">连续时间 CMFB：两只 Rs 检测平均值，{cmfbMode==='mos'?'五管 MOS EA':'行为 EA'} 调节共同下拉 VBN</text>
-    <g className="mos-lines"><path d="M100 750h100l10-10 16 20 16-20 16 20 10-10h300l10-10 16 20 16-20 16 20 10-10h100M420 750v28m-14 0h28m-28 10h28m-14 0v35h22M420 750v-35h315v25h35M700 790h70"/><rect x="770" y="720" width="220" height="90"/><path className="mos-compensation" d="M990 765h65v-180h-30"/></g>
+    <g className="mos-lines"><path className="cmfb-path" d="M100 750h100l10-10 16 20 16-20 16 20 10-10h300l10-10 16 20 16-20 16 20 10-10h100M420 750v28m-14 0h28m-28 10h28m-14 0v35h22M420 750v-35h315v25h35M700 790h70"/><rect x="770" y="720" width="220" height="90"/><path className="mos-compensation" d="M990 765h65v-180h-30"/></g>
     <circle cx="420" cy="750" r="4" className="mos-junction"/><text x="80" y="740">outn</text><text x="720" y="740">outp</text><text x="230" y="780" className="mos-small">Rs={p.rsense} kΩ</text><text x="560" y="780" className="mos-small">Rs={p.rsense} kΩ</text><text x="430" y="740" className="mos-bias">Vsense</text><text x="450" y="813" className="mos-small">Csense / VSS</text>
     <text x="700" y="783" className="mos-bias">VCMref</text><text x="785" y="749">+</text><text x="785" y="797">−</text><text x="880" y="752" textAnchor="middle">{cmfbMode==='mos'?'5 MOS EA 接口':'EA：Acm='+p.cmgain}</text><text x="880" y="783" textAnchor="middle" className="mos-small">基值 {b.vbn.toFixed(2)} V ＋带限误差</text><text x="1025" y="575" textAnchor="middle" className="mos-bias">VBN → 两只 MNS 栅</text>
     <text x="60" y="856" className="mos-small">本图偏压为{biasMode==='generated'?'MOS＋电阻产生':'理想源'}；EA 采用{cmfbMode==='mos'?'5 MOS 实现（见 SPICE 面板）':'行为模型'}。下方同名 outp/outn 接上方两输出，同名偏压网络相连。</text>
